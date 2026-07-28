@@ -1,0 +1,1765 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ฝากออมทรัพย์ JS-JAMES.COM</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontSize: {
+            'xs': ['0.55rem', { lineHeight: '0.8rem' }],
+            'sm': ['0.65rem', { lineHeight: '1rem' }],
+            'base': ['0.75rem', { lineHeight: '1.15rem' }],
+            'lg': ['0.875rem', { lineHeight: '1.25rem' }],
+            'xl': ['1rem', { lineHeight: '1.4rem' }],
+            '2xl': ['1.125rem', { lineHeight: '1.5rem' }],
+            '3xl': ['1.25rem', { lineHeight: '1.75rem' }],
+            '4xl': ['1.5rem', { lineHeight: '2rem' }],
+            '5xl': ['1.75rem', { lineHeight: '2.25rem' }],
+            '6xl': ['2.25rem', { lineHeight: '2.5rem' }],
+          }
+        }
+      }
+    }
+  </script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body { font-family: 'Sarabun', sans-serif; background-color: #f4f6f8; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    .nav-item-active { background-color: #1e3a8a; color: #ffffff; font-weight: 700; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+    .pin-pad-btn { transition: all 0.1s ease-in-out; }
+    .pin-pad-btn:active { transform: scale(0.9); background-color: #1e3a8a; color: white; }
+
+    @media print {
+      body, html { background: white !important; padding: 0 !important; margin: 0 !important; }
+      .no-print { display: none !important; }
+      .print-container { padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; width: 100% !important; max-width: 100% !important; }
+      table.print-table { border-collapse: collapse; width: 100%; border: 1.5px solid black; }
+      table.print-table th, table.print-table td { border: 1px solid black; padding: 6px 8px; text-align: center; color: black !important; font-size: 13px; }
+      table.print-table th { font-weight: bold; background-color: #f0f0f0 !important; -webkit-print-color-adjust: exact; }
+      @page { margin: 1cm; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const INITIAL_DATA = {
+      settings: { feeMonthly: 1, interestRate6m: 2.5 },
+      admins: [{ id: '1', adminId: '0103-111', username: 'admin', password: 'password', role: 'Main Admin', prefix: 'นาย', name: 'ผู้ดูแล ระบบสูงสุด', dob: '1990-01-01', idCard: '1234567890123', nickname: 'แอดมิน', phone: '0800000000', address: 'Bangkok', status: 'Active', photo: '' }],
+      users: [], transactions: [], profits: [], transferSlips: []
+    };
+
+    const mockState = { db: null }; 
+    const api = {
+      getAppData: () => new Promise(resolve => {
+        if (typeof google !== 'undefined') {
+          google.script.run.withSuccessHandler(res => {
+             resolve(Object.keys(res).length === 0 ? INITIAL_DATA : res);
+          }).getAppData();
+        } else {
+          const local = localStorage.getItem('gas_mock_db_final_v6');
+          const data = local ? JSON.parse(local) : INITIAL_DATA;
+          mockState.db = data;
+          setTimeout(() => resolve(data), 300);
+        }
+      }),
+      updateDb: (key, data) => new Promise(resolve => {
+        if (typeof google !== 'undefined') {
+          google.script.run.withSuccessHandler(resolve).updateDb(key, data);
+        } else {
+          mockState.db[key] = data;
+          localStorage.setItem('gas_mock_db_final_v6', JSON.stringify(mockState.db));
+          setTimeout(() => resolve(true), 200);
+        }
+      })
+    };
+
+    // --- Helper ---
+    const generateAccNo = () => `${Math.floor(100+Math.random()*900)}-${Math.floor(1+Math.random()*9)}-${Math.floor(10000+Math.random()*90000)}-${Math.floor(10+Math.random()*90)}`;
+    const generatePIN = () => Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
+    const generateAdminId8 = () => Math.floor(10000000 + Math.random() * 90000000).toString();
+    const formatDate = (dateStr) => {
+      if(!dateStr) return '-'; const d = new Date(dateStr);
+      return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear() + 543} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+    };
+    const formatDateOnly = (dateStr) => {
+      if(!dateStr) return '-'; const d = new Date(dateStr);
+      return `${d.getDate().toString().padStart(2, '0')}/${(d.getMonth() + 1).toString().padStart(2, '0')}/${d.getFullYear() + 543}`;
+    };
+    const formatMoney = (num) => Number(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const compressImage = (file, callback) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 500;
+          const MAX_HEIGHT = 500;
+          let width = img.width;
+          let height = img.height;
+          if (width > height) { if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; } } 
+          else { if (height > MAX_HEIGHT) { width *= MAX_HEIGHT / height; height = MAX_HEIGHT; } }
+          canvas.width = width; canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          callback(canvas.toDataURL('image/jpeg', 0.6));
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    // --- STREAMING_CHUNK:Components ---
+    function CustomDialog({ dialog, onClose }) {
+      if (!dialog.isOpen) return null;
+      return (
+        <div className="fixed inset-0 bg-slate-900/40 flex items-center justify-center z-[100] px-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center animate-in zoom-in-95 duration-200 border-2 border-slate-100">
+            <div className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center text-3xl mb-4 ${dialog.type === 'confirm' ? 'bg-blue-50 text-[#1e3a8a]' : 'bg-red-50 text-red-600'}`}>
+               <i className={`fa-solid ${dialog.type === 'confirm' ? 'fa-circle-question' : 'fa-circle-exclamation'}`}></i>
+            </div>
+            <h3 className="text-base font-semibold text-slate-800 mb-6 px-2">{dialog.message}</h3>
+            <div className="flex gap-3 justify-center">
+              {dialog.type === 'confirm' && (
+                <button onClick={onClose} className="px-5 py-2 bg-slate-100 text-slate-600 text-sm font-medium rounded-xl hover:bg-slate-200 transition-colors">ยกเลิก</button>
+              )}
+              <button onClick={() => { if(dialog.onConfirm) dialog.onConfirm(); onClose(); }} 
+                className={`px-6 py-2 text-white text-sm font-medium rounded-xl shadow-sm transition-colors ${dialog.type === 'confirm' ? 'bg-[#1e3a8a] hover:bg-blue-800' : 'bg-red-600 hover:bg-red-700'}`}>
+                {dialog.type === 'confirm' ? 'ยืนยัน' : 'ตกลง'}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function StatementPrintTemplate({ user, transactions, isProfit = false, totalProfit = 0 }) {
+      if (!user && !isProfit) return null;
+      return (
+        <div className="hidden print:block w-full bg-white print-text-black p-4">
+          <div className="flex justify-between items-end mb-6 border-b border-black pb-4">
+            <div className="flex gap-4 items-center">
+              <img src="https://i.postimg.cc/zDKK8xxN/7a0d95a8-f9a8-4b4f-8dbb-91516556809a.jpg" alt="Logo" className="w-14 h-14 object-contain" />
+              <div>
+                <h1 className="font-bold text-lg text-black">ฝากออมทรัพย์ JS-JAMES</h1>
+                <p className="text-xs text-black">สร้างวินัยทางการเงินง่ายๆ ไปกับเรา</p>
+              </div>
+            </div>
+            <h2 className="text-2xl font-bold text-black tracking-widest uppercase">Statement</h2>
+          </div>
+          
+          {!isProfit ? (
+            <div className="flex justify-between items-start mb-6 text-sm">
+              <div className="space-y-1">
+                <p><span className="font-bold">ชื่อบัญชี:</span> {user?.prefix}{user?.name}</p>
+                <p><span className="font-bold">เลขบัญชี:</span> {user?.accNo}</p>
+                <p><span className="font-bold">ว/ด/ป ที่สมัคร:</span> {formatDateOnly(user?.joinDate)}</p>
+                <p><span className="font-bold">ผู้ดูแล:</span> {user?.adminId}</p>
+              </div>
+              <div className="text-right space-y-1">
+                <p><span className="font-bold">ยอดยกไป:</span> {formatMoney(user?.balance)}</p>
+                <p>รวมถอน ({transactions.filter(t=>t.type==='Withdraw').length} รายการ): {formatMoney(transactions.filter(t=>t.type==='Withdraw').reduce((s,t)=>s+t.amount,0))}</p>
+                <p>รวมฝาก ({transactions.filter(t=>t.type==='Deposit').length} รายการ): {formatMoney(transactions.filter(t=>t.type==='Deposit').reduce((s,t)=>s+t.amount,0))}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-between items-start mb-6 text-sm">
+              <div className="space-y-1">
+                <p className="font-bold">สมุดบัญชีแสดงประวัติ กำไรในระบบ</p>
+                <p>พิมพ์เมื่อ: {new Date().toLocaleString('th-TH')}</p>
+              </div>
+              <div className="text-right space-y-1">
+                <p><span className="font-bold">ยอดกำไรสะสมสุทธิ:</span> {formatMoney(totalProfit)} บาท</p>
+              </div>
+            </div>
+          )}
+
+          <table className="print-table w-full">
+            <thead>
+              {!isProfit ? (
+                <tr><th className="w-32">วันที่เวลา</th><th>รายการ</th><th className="w-24">ฝาก</th><th className="w-24">ถอน</th><th className="w-24">ยอดคงเหลือ</th></tr>
+              ) : (
+                <tr><th className="w-32">วันที่เวลา</th><th>ชื่อบัญชี</th><th className="w-32">เลขบัญชี</th><th className="w-24">ค่าธรรมเนียม</th><th className="w-24">คงเหลือ</th></tr>
+              )}
+            </thead>
+            <tbody>
+              {transactions.length === 0 && <tr><td colSpan="5" className="py-6 text-center text-gray-500">ไม่มีข้อมูล</td></tr>}
+              {!isProfit ? transactions.map(t => (
+                <tr key={t.id}>
+                  <td>{formatDate(t.date)}</td><td className="text-left px-2">{user?.prefix}{user?.name}</td>
+                  <td>{t.type === 'Deposit' ? formatMoney(t.amount) : ''}</td><td>{t.type === 'Withdraw' ? formatMoney(t.amount) : ''}</td>
+                  <td className="font-bold">{formatMoney(t.balance)}</td>
+                </tr>
+              )) : transactions.map(p => (
+                <tr key={p.id}>
+                  <td>{formatDate(p.date)}</td><td className="text-left px-2">{p.accName}</td><td>{p.accNo}</td>
+                  <td>{p.feeDeducted < 0 ? '' : '+'}{formatMoney(p.feeDeducted)}</td><td className="font-bold">{formatMoney(p.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:App Root ---
+    function App() {
+      const [db, setDb] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [session, setSession] = useState({ loggedIn: false, role: null, data: null, pdpaAccepted: false });
+      const [dialog, setDialog] = useState({ isOpen: false, type: 'alert', message: '', onConfirm: null });
+
+      useEffect(() => {
+        api.getAppData().then(data => {
+          setDb(data);
+          setLoading(false);
+          const savedSession = localStorage.getItem('jsjames_session_v4');
+          if(savedSession) setSession(JSON.parse(savedSession));
+        });
+      }, []);
+
+      const updateDbState = async (key, data) => {
+        setDb(prev => ({ ...prev, [key]: data }));
+        await api.updateDb(key, data);
+      };
+
+      const submitTransferSlip = async (accNo, slipBase64) => {
+        const newSlip = { id: Date.now().toString(), date: new Date().toISOString(), accNo: accNo, slipImage: slipBase64, status: 'Pending' };
+        const newSlips = [newSlip, ...(db.transferSlips || [])];
+        await updateDbState('transferSlips', newSlips);
+      };
+
+      const updateSession = (newSession) => {
+        setSession(newSession);
+        localStorage.setItem('jsjames_session_v4', JSON.stringify(newSession));
+      };
+
+      const showAlert = (message) => setDialog({ isOpen: true, type: 'alert', message, onConfirm: null });
+      const showConfirm = (message, onConfirm) => setDialog({ isOpen: true, type: 'confirm', message, onConfirm });
+      const closeDialog = () => setDialog(prev => ({ ...prev, isOpen: false }));
+
+      if (loading) return <div className="min-h-screen flex items-center justify-center text-sm font-semibold text-[#1e3a8a] bg-[#f4f6f8]"><i className="fa-solid fa-circle-notch fa-spin mr-2 text-lg"></i> กำลังโหลดข้อมูล...</div>;
+
+      return (
+        <div className="min-h-screen flex flex-col text-slate-800 bg-[#f4f6f8]">
+          <CustomDialog dialog={dialog} onClose={closeDialog} />
+          
+          {!session.pdpaAccepted ? (
+            <LoginScreen users={db.users} admins={db.admins} showAlert={showAlert} onSubmitSlip={submitTransferSlip} onLogin={(r,d)=>updateSession({...session, loggedIn:true, role:r, data:d})} pdpaModal={<PDPAModal showAlert={showAlert} onAccept={()=>updateSession({...session, pdpaAccepted: true})} />} />
+          ) : !session.loggedIn ? (
+            <LoginScreen users={db.users} admins={db.admins} showAlert={showAlert} onSubmitSlip={submitTransferSlip} onLogin={(r,d)=>updateSession({...session, loggedIn:true, role:r, data:d})} />
+          ) : session.role === 'User' ? (
+            <UserPortal user={session.data} db={db} showConfirm={showConfirm} onLogout={()=>updateSession({...session, loggedIn:false, role:null, data:null})} />
+          ) : (
+            <AdminPortal admin={session.data} db={db} updateDb={updateDbState} showAlert={showAlert} showConfirm={showConfirm} onLogout={()=>updateSession({...session, loggedIn:false, role:null, data:null})} />
+          )}
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Login & PDPA ---
+    function PDPAModal({ onAccept, showAlert }) {
+      return (
+        <div className="fixed bottom-4 right-4 z-50 animate-in slide-in-from-bottom-4 duration-300 max-w-sm w-full px-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden relative">
+            <div className="p-5 flex gap-3 items-start">
+              <div className="shrink-0 text-blue-600 text-2xl mt-0.5"><i className="fa-solid fa-shield-halved"></i></div>
+              <div>
+                <h3 className="font-semibold text-slate-800 text-sm mb-1">นโยบายความเป็นส่วนตัว (PDPA)</h3>
+                <p className="text-xs text-slate-500 mb-3 leading-relaxed">
+                  เราจัดเก็บข้อมูลเพื่อจัดการบัญชีออมทรัพย์ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล รูปภาพ, ชื่อ-นามสกุล, ชื่อเล่น, เบอร์, ที่อยู่, เลขบัตร<br/>
+                  <span className="text-blue-600 font-medium">บังคับยอมรับเพื่อเข้าใช้งานระบบ</span>
+                </p>
+                <div className="flex gap-2 justify-end">
+                  <button onClick={() => showAlert('หากไม่ยอมรับ จะไม่สามารถเข้าใช้งานระบบได้')} className="px-4 py-1.5 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200 text-xs font-medium transition-colors">ไม่ต้องการ</button>
+                  <button onClick={onAccept} className="px-5 py-1.5 bg-[#1e3a8a] text-white rounded-lg hover:bg-blue-800 text-xs font-medium shadow-sm transition-colors">ยอมรับ</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function TransferInfoModal({ onClose, showAlert, onSubmitSlip }) {
+      const [slipPreview, setSlipPreview] = useState(null);
+      const [accNo, setAccNo] = useState('');
+
+      const handleCopy = (text, label) => {
+        navigator.clipboard.writeText(text);
+        showAlert(`คัดลอก ${label} เรียบร้อยแล้ว`);
+      };
+
+      const handleSlipChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          compressImage(file, (res) => setSlipPreview(res));
+        }
+      };
+
+      const handleSubmit = () => {
+        if (!accNo || accNo.length < 5) {
+          showAlert('กรุณากรอกเลขบัญชีของคุณให้ครบถ้วน');
+          return;
+        }
+        if (!slipPreview) {
+          showAlert('กรุณาแนบสลิปเงินโอนก่อนยืนยัน');
+          return;
+        }
+        onSubmitSlip(accNo, slipPreview);
+        showAlert('ส่งสลิปแจ้งโอนสำเร็จ! ผู้ดูแลระบบจะตรวจสอบยอดเงินของท่าน');
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center z-[100] px-4 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto">
+            <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center hover:bg-slate-200 transition-colors">
+              <i className="fa-solid fa-xmark"></i>
+            </button>
+            
+            <div className="text-center mb-5">
+              <div className="w-14 h-14 bg-red-50 text-red-600 rounded-full flex items-center justify-center text-2xl mx-auto mb-3">
+                <i className="fa-solid fa-money-bill-transfer"></i>
+              </div>
+              <h3 className="text-lg font-bold text-slate-800">ข้อมูลบัญชี / แจ้งโอน</h3>
+            </div>
+
+            {/* QR Code */}
+            <div className="bg-slate-50 p-4 rounded-2xl mb-4 border border-slate-200">
+               <img src="https://i.postimg.cc/V6CRjWHx/f8cc8076-436c-41f9-90ff-78471ff2142d.jpg" alt="QR Code" className="w-32 h-32 mx-auto mix-blend-multiply opacity-80" />
+               <p className="text-center text-xs font-semibold text-slate-500 mt-2">สแกน QR Code เพื่อโอนเงิน</p>
+            </div>
+
+            {/* Info List */}
+            <div className="space-y-3 mb-5">
+              <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                <div>
+                  <p className="text-[10px] text-slate-400 font-semibold mb-0.5">ธนาคาร (Bank)</p>
+                  <p className="text-sm font-bold text-slate-700">กสิกรไทย (KBank)</p>
+                </div>
+                <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600"><i className="fa-solid fa-building-columns"></i></div>
+              </div>
+
+              <div className="flex items-center justify-between bg-slate-50 p-3 rounded-xl border border-slate-100">
+                <div>
+                  <p className="text-[10px] text-slate-400 font-semibold mb-0.5">ชื่อบัญชี</p>
+                  <p className="text-sm font-bold text-slate-700">นาย เอกรัตน์ แสนแก้ว</p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                <div>
+                  <p className="text-[10px] text-slate-400 font-semibold mb-0.5">เลขบัญชี</p>
+                  <p className="text-sm font-bold text-[#1e3a8a] tracking-wider">189-1-57894-2</p>
+                </div>
+                <button onClick={()=>handleCopy('189-1-57894-2', 'เลขบัญชี')} className="px-3 py-1.5 bg-blue-50 text-[#1e3a8a] text-xs font-bold rounded-lg hover:bg-blue-100 flex items-center gap-1.5"><i className="fa-regular fa-copy"></i> คัดลอก</button>
+              </div>
+
+              <div className="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+                <div>
+                  <p className="text-[10px] text-slate-400 font-semibold mb-0.5">Line ID</p>
+                  <p className="text-sm font-bold text-green-600 tracking-wider">895367732</p>
+                </div>
+                <button onClick={()=>handleCopy('895367732', 'Line ID')} className="px-3 py-1.5 bg-green-50 text-green-600 text-xs font-bold rounded-lg hover:bg-green-100 flex items-center gap-1.5"><i className="fa-regular fa-copy"></i> คัดลอก</button>
+              </div>
+            </div>
+
+            {/* Input Account Number */}
+            <div className="mb-4">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5 px-1">
+                กรอกเลขบัญชี 11 หลักของคุณ (บังคับ) *
+              </label>
+              <input 
+                type="text" 
+                value={accNo} 
+                onChange={(e) => {
+                  // กรองเอาเฉพาะตัวเลข (0-9) และขีด (-)
+                  const value = e.target.value.replace(/[^0-9-]/g, '');
+                  setAccNo(value);
+                }} 
+                placeholder="เช่น 111-1-11111-11" 
+                className="w-full p-3 rounded-xl border border-slate-300 outline-none focus:border-[#1e3a8a] text-sm font-bold text-center" 
+                required 
+              />
+            </div>
+
+            {/* Upload Slip */}
+            <div className="mb-6">
+               <label className="block text-xs font-semibold text-slate-700 mb-1.5 px-1">แนบสลิปโอนเงิน (บังคับ) *</label>
+               <div className="relative border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:bg-slate-50 transition-colors cursor-pointer bg-slate-50">
+                  <input type="file" accept="image/*" onChange={handleSlipChange} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                  {slipPreview ? (
+                    <img src={slipPreview} alt="Slip" className="max-h-32 mx-auto rounded-lg shadow-sm" />
+                  ) : (
+                    <div className="text-slate-400 flex flex-col items-center gap-2">
+                       <i className="fa-solid fa-cloud-arrow-up text-2xl"></i>
+                       <span className="text-xs font-medium">คลิกเพื่อเลือกไฟล์สลิป หรือ ถ่ายรูป</span>
+                    </div>
+                  )}
+               </div>
+            </div>
+
+            <button onClick={handleSubmit} className="w-full py-3 bg-red-600 text-white font-bold rounded-xl shadow-md hover:bg-red-700 flex items-center justify-center gap-2 transition-colors">
+               <i className="fa-solid fa-paper-plane"></i> ยืนยันแจ้งโอนเงิน
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    function LoginScreen({ users, admins, onLogin, pdpaModal, showAlert, onSubmitSlip }) {
+      const [showAdminLogin, setShowAdminLogin] = useState(false);
+      const [showTransferInfo, setShowTransferInfo] = useState(false);
+      const [pin, setPin] = useState('');
+      const [username, setUsername] = useState('');
+      const [password, setPassword] = useState('');
+      const [showPassword, setShowPassword] = useState(false);
+
+      useEffect(() => {
+        if (pin.length === 6) {
+          const user = users.find(u => String(u.pin) === String(pin));
+          if (user) onLogin('User', user);
+          else { showAlert('รหัส PIN ไม่ถูกต้อง'); setTimeout(() => { setPin(''); }, 500); }
+        }
+      }, [pin]);
+
+      const handleAdminLogin = (e) => {
+        e.preventDefault();
+        const admin = admins.find(a => String(a.username) === String(username) && String(a.password) === String(password) && a.status === 'Active');
+        if (admin) onLogin('Admin', admin);
+        else showAlert('ชื่อผู้ใช้งาน รหัสผ่านไม่ถูกต้อง หรือบัญชีถูกระงับ');
+      };
+
+      return (
+        <div className="flex-1 flex flex-col relative bg-[#f4f6f8]">
+          
+          {/* ปุ่มแจ้งโอนลอยด้านซ้ายล่าง (FAB) */}
+          {!showAdminLogin && (
+            <div className="fixed bottom-6 left-4 z-40">
+              <button onClick={() => setShowTransferInfo(true)} className="w-14 h-14 bg-red-600 text-white rounded-full shadow-[0_8px_20px_rgba(220,38,38,0.4)] hover:bg-red-700 flex items-center justify-center text-2xl transition-transform hover:scale-110 relative group border-2 border-white">
+                <i className="fa-solid fa-money-bill-transfer"></i>
+                <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-300 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-red-500 border border-white"></span>
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Modal แจ้งโอน */}
+          {showTransferInfo && <TransferInfoModal onClose={() => setShowTransferInfo(false)} showAlert={showAlert} onSubmitSlip={onSubmitSlip} />}
+
+          <div className="pt-16 pb-6 flex flex-col items-center justify-center text-center">
+            <div className="w-28 h-28 mb-6 rounded-full border-4 border-[#1e3a8a] shadow-sm overflow-hidden bg-white flex items-center justify-center p-1">
+                <img src="https://i.postimg.cc/zDKK8xxN/7a0d95a8-f9a8-4b4f-8dbb-91516556809a.jpg" alt="Logo" className="w-full h-full object-contain rounded-full" />
+            </div>
+            <h1 className="text-4xl font-bold text-[#1e3a8a] mb-2">ฝากออมทรัพย์</h1>
+            <h2 className="text-2xl font-bold text-[#1e3a8a]">สร้างวินัยทางการเงินง่ายๆ ไปกับเรา JS-JAMES.COM</h2>
+          </div>
+
+          <div className="flex-1 flex items-start justify-center pt-4 px-4 pb-12">
+            <div className="bg-white p-8 md:p-10 rounded-[3rem] shadow-xl border-4 border-[#1e3a8a] w-full max-w-md relative mb-8">
+              
+              {!showAdminLogin ? (
+                <div className="text-center animate-in fade-in zoom-in-95 duration-300">
+                  <h3 className="text-3xl font-bold text-[#1e3a8a] mb-1">เข้าสู่ระบบสมาชิก</h3>
+                  <p className="text-slate-500 mb-8 text-base">กรุณากดรหัส PIN 6 หลักของท่าน</p>
+
+                  <div className="flex justify-center gap-3 mb-8">
+                    <div className="w-10 h-10 rounded-full bg-[#1e3a8a] flex items-center justify-center text-white shadow-inner text-lg"><i className="fa-solid fa-lock"></i></div>
+                    {[...Array(6)].map((_, i) => (
+                      <div key={i} className={`w-10 h-10 rounded-full border-4 flex items-center justify-center text-2xl ${i < pin.length ? 'bg-[#1e3a8a] border-[#1e3a8a] text-white' : 'bg-slate-100 border-slate-300'}`}>
+                        {i < pin.length ? '•' : ''}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-4 max-w-[260px] mx-auto mt-2">
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
+                      <button key={num} onClick={() => pin.length<6 && setPin(p=>p+num)} className="pin-pad-btn w-16 h-16 mx-auto rounded-full bg-slate-50 text-2xl font-bold shadow-sm border-2 border-slate-200 text-[#1e3a8a] hover:bg-slate-100 flex items-center justify-center">{num}</button>
+                    ))}
+                    <div />
+                    <button onClick={() => pin.length<6 && setPin(p=>p+'0')} className="pin-pad-btn w-16 h-16 mx-auto rounded-full bg-slate-50 text-2xl font-bold shadow-sm border-2 border-slate-200 text-[#1e3a8a] hover:bg-slate-100 flex items-center justify-center">0</button>
+                    <button onClick={() => setPin(p=>p.slice(0,-1))} className="pin-pad-btn w-16 h-16 mx-auto rounded-full bg-slate-50 text-slate-500 shadow-sm border-2 border-slate-200 hover:text-red-500 hover:bg-slate-100 text-xl flex items-center justify-center"><i className="fa-solid fa-delete-left"></i></button>
+                  </div>
+                </div>
+              ) : (
+                <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+                  <div className="flex justify-center mb-6">
+                      <div className="w-24 h-24 bg-slate-100 rounded-full flex items-center justify-center border-4 border-slate-200 relative text-red-600 text-5xl shadow-inner">
+                        <i className="fa-solid fa-user-gear"></i>
+                      </div>
+                  </div>
+                  <h3 className="text-3xl font-bold text-[#1e3a8a] text-center mb-8">ผู้ดูแลระบบ (Admin)</h3>
+                  
+                  <form onSubmit={handleAdminLogin} className="space-y-6">
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-2">ชื่อผู้ใช้งาน (Username)</label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 text-lg"><i className="fa-solid fa-user"></i></div>
+                        <input type="text" required value={username} onChange={e => setUsername(e.target.value)} placeholder="(Username)" className="w-full pl-12 pr-4 py-4 rounded-[1.5rem] border-2 border-slate-300 focus:border-[#1e3a8a] outline-none bg-slate-50 font-bold text-lg" />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-bold text-slate-700 mb-2">รหัสผ่าน (Password)</label>
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 text-lg"><i className="fa-solid fa-lock"></i></div>
+                        <input type={showPassword ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)} placeholder="(Password)" className="w-full pl-12 pr-12 py-4 rounded-[1.5rem] border-2 border-slate-300 focus:border-[#1e3a8a] outline-none bg-slate-50 font-bold text-lg" />
+                        <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-600 text-xl">
+                          <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex gap-4 pt-4">
+                      <button type="button" onClick={() => setShowAdminLogin(false)} className="flex-1 py-4 rounded-full border-2 border-slate-300 text-slate-700 font-bold hover:bg-slate-100 text-lg">กลับหน้าสมาชิก</button>
+                      <button type="submit" className="flex-1 py-4 rounded-full bg-[#1e3a8a] text-white font-bold hover:bg-blue-900 shadow-md text-lg">เข้าสู่ระบบ</button>
+                    </div>
+                  </form>
+                </div>
+              )}
+            </div>
+          </div>
+          
+          <div className="mt-auto py-4 px-6 flex flex-col justify-center items-center text-[10px] text-slate-400 border-t border-slate-200 bg-white relative">
+            <p className="text-center leading-relaxed">
+              &copy; 2026 JS-JAMES.COM <span className="font-medium text-slate-500">"สร้างวินัยทางการเงินง่ายๆ ไปกับเรา"</span><br/>
+              ระบบมีการจัดเก็บออมทรัพย์และมีค่าธรรมเนียมการดูแลบัญชี
+              นโยบายความเป็นส่วนตัว (PDPA)
+เราจัดเก็บข้อมูลเพื่อจัดการบัญชีออมทรัพย์ตาม พ.ร.บ. คุ้มครองข้อมูลส่วนบุคคล รูปภาพ, ชื่อ-นามสกุล, ชื่อเล่น, วันเดินปีเกิด, เบอร์, ข้อมูลที่อยู่, เลขบัตร,บังคับต้องกดยอมรับเพื่อเข้าใช้งาน
+            </p>
+            {!showAdminLogin && (
+              <button onClick={() => setShowAdminLogin(true)} className="absolute right-4 bottom-3 w-8 h-8 rounded-full flex items-center justify-center text-slate-300 hover:text-[#1e3a8a] hover:bg-blue-50 transition-all" title="Admin Login">
+                <i className="fa-solid fa-user-gear text-sm"></i>
+              </button>
+            )}
+          </div>
+          {pdpaModal}
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:User Portal Area ---
+    function UserPortal({ user, db, showConfirm, onLogout }) {
+      const userTransactions = db.transactions.filter(t => String(t.accNo) === String(user.accNo)).sort((a,b) => new Date(b.date) - new Date(a.date));
+
+      return (
+        <div className="flex-1 flex flex-col min-h-screen">
+          <header className="bg-white border-b border-slate-200 px-6 py-3 flex justify-between items-center shadow-sm no-print">
+            <div className="flex items-center gap-3">
+              <img src="https://i.postimg.cc/zDKK8xxN/7a0d95a8-f9a8-4b4f-8dbb-91516556809a.jpg" alt="Logo" className="w-9 h-9 object-contain rounded-full border border-slate-200" />
+              <div>
+                <h1 className="font-bold text-[#1e3a8a] text-base leading-tight">ฝากออมทรัพย์</h1>
+                <p className="text-[10px] text-slate-500 font-medium hidden sm:block">สร้างวินัยทางการเงินง่ายๆ ไปกับเรา</p>
+              </div>
+            </div>
+            <button onClick={() => showConfirm('ต้องการออกจากระบบใช่หรือไม่?', onLogout)} className="flex items-center gap-2 border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-red-600 px-4 py-1.5 rounded-lg text-xs font-medium transition-all">
+              <i className="fa-solid fa-power-off"></i> ออกจากระบบ
+            </button>
+          </header>
+
+          <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-4 gap-6 no-print">
+            <div className="lg:col-span-1">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col items-center">
+                <div className="w-full text-left text-xs font-semibold text-slate-400 mb-4 uppercase tracking-wider">Profile</div>
+                <div className="w-24 h-24 rounded-full border-2 border-slate-100 overflow-hidden mb-4 bg-slate-50 flex items-center justify-center text-slate-300 text-3xl">
+                  {user.photo ? <img src={user.photo} className="w-full h-full object-cover" /> : <i className="fa-solid fa-user"></i>}
+                </div>
+                <h2 className="text-lg font-bold text-slate-800 text-center">{user.prefix}{user.name}</h2>
+                <p className="text-slate-500 text-center mb-6 text-sm">({user.nickname || '-'})</p>
+
+                <div className="w-full space-y-3 text-sm text-slate-600">
+                  <div className="flex items-center gap-3"><i className="fa-solid fa-id-card w-4 text-center text-slate-400"></i> <span>{user.accNo}</span></div>
+                  <div className="flex items-center gap-3"><i className="fa-solid fa-phone w-4 text-center text-slate-400"></i> <span>{user.phone}</span></div>
+                  <div className="flex items-center gap-3"><i className="fa-solid fa-cake-candles w-4 text-center text-slate-400"></i> <span>{formatDateOnly(user.dob)}</span></div>
+                  <div className="flex items-center gap-3"><i className="fa-solid fa-calendar-days w-4 text-center text-slate-400"></i> <span>สมัคร: {formatDateOnly(user.joinDate)}</span></div>
+                  <div className="flex items-center gap-3"><i className="fa-solid fa-user-shield w-4 text-center text-slate-400"></i> <span className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">{user.adminId}</span></div>
+                  <div className="pt-3 border-t border-slate-100">
+                    <span className="block text-xs text-slate-400 mb-1">รายละเอียดเพิ่มเติม:</span>
+                    <p className="text-sm">{user.details || '-'}</p>
+                  </div>
+                </div>
+
+                <div className="w-full mt-6 bg-orange-50 rounded-xl p-3 border border-orange-100 text-xs">
+                  <p className="text-orange-800 font-medium mb-1"><i className="fa-solid fa-circle-info mr-1"></i> หมายเหตุ:</p>
+                  <p className="text-orange-600">สมาชิกไม่สามารถทำรายการเองได้ โปรดติดต่อผู้ดูแล</p>
+                  <p className="text-red-500 mt-1">ค่าธรรมเนียมบัญชี {db.settings.feeMonthly} บ./เดือน</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-3 space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+                <h3 className="text-base font-bold flex items-center gap-2 mb-4 text-slate-800">
+                  <i className="fa-solid fa-chart-pie text-[#1e3a8a]"></i> ภาพรวมบัญชี
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-xl p-5 text-white shadow-sm">
+                      <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินคงเหลือสุทธิ</p>
+                      <p className="text-2xl font-bold py-1">{formatMoney(user.balance)} <span className="text-sm font-normal opacity-80">THB</span></p>
+                    </div>
+                    <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-xl p-5 text-white shadow-sm">
+                      <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินฝากสะสม</p>
+                      <p className="text-2xl font-bold py-1">{formatMoney(user.totalDeposit)} <span className="text-sm font-normal opacity-80">THB</span></p>
+                    </div>
+                    <div className="bg-gradient-to-br from-rose-600 to-rose-700 rounded-xl p-5 text-white shadow-sm">
+                      <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินถอนสะสม</p>
+                      <p className="text-2xl font-bold py-1">{formatMoney(user.totalWithdraw)} <span className="text-sm font-normal opacity-80">THB</span></p>
+                    </div>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+                <div className="p-4 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
+                  <h3 className="text-sm font-bold flex items-center gap-2 text-slate-700"><i className="fa-solid fa-list-ul text-[#1e3a8a]"></i> ประวัติการทำรายการ (Statement)</h3>
+                  <button onClick={()=>window.print()} className="flex items-center gap-1.5 border border-slate-300 text-slate-600 hover:bg-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors bg-white">
+                    <i className="fa-solid fa-print"></i> พิมพ์เอกสาร
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-center whitespace-nowrap">
+                    <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                      <tr><th className="px-4 py-3 font-medium">วัน/เดือน/ปี เวลา</th><th className="px-4 py-3 font-medium">รหัส Admin</th><th className="px-4 py-3 text-left font-medium">รายการ</th><th className="px-4 py-3 text-right font-medium">ฝาก</th><th className="px-4 py-3 text-right font-medium">ถอน</th><th className="px-4 py-3 text-right font-medium">คงเหลือ</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {userTransactions.length === 0 && <tr><td colSpan="6" className="py-8 text-slate-400 text-xs">ไม่มีประวัติการทำรายการ</td></tr>}
+                      {userTransactions.map(t => (
+                        <tr key={t.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 text-xs text-slate-500">{formatDate(t.date)}</td>
+                          <td className="px-4 py-3 text-xs">{t.adminId}</td>
+                          <td className="px-4 py-3 text-left font-medium text-slate-800">{user.prefix}{user.name}</td>
+                          <td className="px-4 py-3 text-right text-emerald-600 font-semibold">{t.type === 'Deposit' ? `+${formatMoney(t.amount)}` : '-'}</td>
+                          <td className="px-4 py-3 text-right text-rose-600 font-semibold">{t.type === 'Withdraw' ? `-${formatMoney(t.amount)}` : '-'}</td>
+                          <td className="px-4 py-3 text-right font-bold text-slate-800">{formatMoney(t.balance)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </main>
+          <StatementPrintTemplate user={user} transactions={userTransactions} />
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Portal Shell ---
+    function AdminPortal({ admin, db, updateDb, showAlert, showConfirm, onLogout }) {
+      const [sidebarOpen, setSidebarOpen] = useState(true);
+      const [activeMenu, setActiveMenu] = useState('dashboard');
+      const isMainAdmin = admin.role === 'Main Admin';
+
+      const menuItems = [
+        { id: 'dashboard', label: 'แดชบอร์ดสมาชิก', icon: 'fa-chart-pie', show: true },
+        { id: 'transaction', label: 'ทำรายการฝาก-ถอน', icon: 'fa-money-bill-transfer', show: true },
+        { id: 'manageSlips', label: 'จัดการเงินโอน', icon: 'fa-file-invoice-dollar', show: true },
+        { id: 'addUser', label: 'เพิ่มข้อมูล (User)', icon: 'fa-user-plus', show: true },
+        { id: 'manageUser', label: 'จัดการข้อมูล (User)', icon: 'fa-user-pen', show: true },
+        { id: 'userList', label: 'รายการสมาชิก', icon: 'fa-address-book', show: true },
+        { id: 'globalHistory', label: 'ประวัติระบบทั้งหมด', icon: 'fa-list-check', show: isMainAdmin },
+        { id: 'manageFees', label: 'จัดการผลตอบแทน', icon: 'fa-percent', show: isMainAdmin },
+        { id: 'profits', label: 'กำไรในระบบ', icon: 'fa-vault', show: isMainAdmin },
+        { id: 'addAdmin', label: 'เพิ่มข้อมูล ADMIN', icon: 'fa-user-shield', show: isMainAdmin },
+        { id: 'manageAdmin', label: 'จัดการข้อมูล ADMIN', icon: 'fa-users-gear', show: isMainAdmin },
+        { id: 'adminHistory', label: 'ประวัติ ADMIN', icon: 'fa-clock-rotate-left', show: isMainAdmin },
+      ];
+      const displayMenu = menuItems.filter(m => m.show);
+
+      return (
+        <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#f4f6f8]">
+          <header className="bg-white border-b border-slate-200 px-6 py-3 flex justify-between items-center shadow-sm z-20 shrink-0 no-print">
+            <div className="flex items-center gap-3">
+              <img src="https://i.postimg.cc/zDKK8xxN/7a0d95a8-f9a8-4b4f-8dbb-91516556809a.jpg" alt="Logo" className="w-9 h-9 object-contain rounded-full border border-slate-200" />
+              <div>
+                <h1 className="font-bold text-[#1e3a8a] text-base leading-tight tracking-wide">JS-JAMES <span className="text-slate-400 font-normal">|</span> ADMIN</h1>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="text-right hidden sm:block">
+                  <p className="font-semibold text-slate-800 text-sm leading-tight">{admin.prefix}{admin.name}</p>
+                  <p className="text-xs text-slate-500 mt-0.5"><span className="bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded mr-1 font-medium">{admin.role}</span> ID: {admin.adminId}</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0 text-slate-400">
+                  {admin.photo ? <img src={admin.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user"></i>}
+              </div>
+              <button onClick={() => setSidebarOpen(!sidebarOpen)} className="lg:hidden p-2 text-slate-500 hover:bg-slate-100 rounded-lg text-lg"><i className="fa-solid fa-bars"></i></button>
+            </div>
+          </header>
+
+          <div className="flex flex-1 overflow-hidden p-3 gap-3 relative">
+            <aside className={`bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col transition-all duration-300 absolute lg:relative z-30 h-[calc(100%-0.5rem)]
+              ${sidebarOpen ? 'w-64 translate-x-0' : '-translate-x-full lg:translate-x-0 lg:w-20'} no-print`}
+            >
+              <div className="p-4 flex items-center justify-between border-b border-slate-100">
+                {sidebarOpen && <div className="flex items-center gap-2 text-slate-800 font-bold text-sm uppercase tracking-wider"><i className="fa-solid fa-layer-group text-slate-400"></i> MENU</div>}
+                {!sidebarOpen && <div className="mx-auto text-slate-400"><i className="fa-solid fa-layer-group"></i></div>}
+                <button onClick={() => setSidebarOpen(!sidebarOpen)} className="text-slate-400 hover:text-slate-600 hidden lg:block text-sm p-1"><i className="fa-solid fa-bars"></i></button>
+                <button onClick={() => setSidebarOpen(false)} className="text-slate-400 hover:text-slate-600 lg:hidden text-lg"><i className="fa-solid fa-xmark"></i></button>
+              </div>
+
+              <nav className="flex-1 overflow-y-auto py-3">
+                <ul className="space-y-1.5 px-3">
+                  {displayMenu.map(menu => (
+                    <li key={menu.id}>
+                      <button onClick={() => { setActiveMenu(menu.id); if(window.innerWidth < 1024) setSidebarOpen(false); }}
+                        className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors font-medium text-sm
+                          ${activeMenu === menu.id ? 'bg-[#1e3a8a] text-white shadow-md' : 'text-slate-600 hover:bg-slate-50 hover:text-[#1e3a8a]'}`}
+                        title={menu.label}
+                      >
+                        <i className={`fa-solid ${menu.icon} text-base w-6 text-center ${activeMenu === menu.id ? 'text-white' : 'text-slate-400'}`}></i>
+                        {sidebarOpen && <span className="text-left whitespace-pre-line leading-snug">{menu.label}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+              <div className="p-4 border-t border-slate-100">
+                <button onClick={() => showConfirm('คุณต้องการออกจากระบบใช่หรือไม่?', onLogout)} className="w-full flex items-center justify-center gap-2 border border-slate-200 text-slate-600 hover:bg-red-50 hover:text-red-600 hover:border-red-200 py-2 rounded-xl text-sm font-medium transition-colors">
+                  <i className="fa-solid fa-power-off"></i> {sidebarOpen && <span>ออกจากระบบ</span>}
+                </button>
+              </div>
+            </aside>
+
+            {sidebarOpen && <div className="fixed inset-0 bg-slate-900/20 z-20 lg:hidden backdrop-blur-sm" onClick={()=>setSidebarOpen(false)}></div>}
+
+            <main className="flex-1 overflow-y-auto w-full bg-white rounded-2xl border border-slate-200 shadow-sm relative print-container">
+               <div className="p-4 lg:p-6 min-h-full">
+                 {activeMenu === 'dashboard' && <AdminDashboardView admin={admin} db={db} />}
+                 {activeMenu === 'transaction' && <AdminTransactionView admin={admin} db={db} updateDb={updateDb} showAlert={showAlert} showConfirm={showConfirm} />}
+                 {activeMenu === 'manageSlips' && <AdminManageSlipsView db={db} />}
+                 {activeMenu === 'addUser' && <AdminAddUserView admin={admin} db={db} updateDb={updateDb} showAlert={showAlert} />}
+                 {activeMenu === 'manageUser' && <AdminManageUserView admin={admin} db={db} updateDb={updateDb} showAlert={showAlert} showConfirm={showConfirm} />}
+                 {activeMenu === 'userList' && <AdminUserListView admin={admin} db={db} />}
+                 {activeMenu === 'globalHistory' && <AdminGlobalHistoryView db={db} />}
+                 {activeMenu === 'manageFees' && <AdminManageFeesView db={db} updateDb={updateDb} showAlert={showAlert} />}
+                 {activeMenu === 'profits' && <AdminProfitsView db={db} updateDb={updateDb} showAlert={showAlert} showConfirm={showConfirm} />}
+                 {activeMenu === 'addAdmin' && <AdminAddAdminView db={db} updateDb={updateDb} showAlert={showAlert} />}
+                 {activeMenu === 'manageAdmin' && <AdminManageAdminView db={db} updateDb={updateDb} showAlert={showAlert} showConfirm={showConfirm} />}
+                 {activeMenu === 'adminHistory' && <AdminHistoryView db={db} updateDb={updateDb} showAlert={showAlert} />}
+               </div>
+            </main>
+          </div>
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Manage Slips View ---
+    function AdminManageSlipsView({ db }) {
+      const [viewSlip, setViewSlip] = useState(null);
+      const slips = (db.transferSlips || []).sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+           <div className="flex flex-col md:flex-row md:items-center gap-4 border-b border-slate-100 pb-4">
+             <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 shrink-0"><i className="fa-solid fa-file-invoice-dollar text-[#1e3a8a]"></i> จัดการเงินโอน (แจ้งโอน)</h3>
+           </div>
+           
+           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+             <div className="overflow-x-auto">
+               <table className="w-full text-sm text-center whitespace-nowrap">
+                 <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                   <tr>
+                     <th className="px-4 py-3 font-medium">ว/ด/ป เวลา</th>
+                     <th className="px-4 py-3 font-medium">เลขบัญชี (ที่อ้างอิง)</th>
+                     <th className="px-4 py-3 font-medium">ดูรูปภาพสลิปเงินโอน</th>
+                   </tr>
+                 </thead>
+                 <tbody className="divide-y divide-slate-100 text-slate-700">
+                   {slips.length === 0 && <tr><td colSpan="3" className="text-center py-8 text-slate-400 text-xs">ไม่มีรายการแจ้งโอนใหม่</td></tr>}
+                   {slips.map(s => (
+                     <tr key={s.id} className="hover:bg-slate-50 transition-colors">
+                       <td className="px-4 py-3 text-xs text-slate-500">{formatDate(s.date)}</td>
+                       <td className="px-4 py-3 font-mono font-bold text-[#1e3a8a]">{s.accNo}</td>
+                       <td className="px-4 py-3">
+                         <button onClick={() => setViewSlip(s.slipImage)} className="bg-blue-50 text-[#1e3a8a] px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-blue-100 transition-colors flex items-center gap-1.5 mx-auto border border-blue-200">
+                           <i className="fa-regular fa-image"></i> ดูสลิป
+                         </button>
+                       </td>
+                     </tr>
+                   ))}
+                 </tbody>
+               </table>
+             </div>
+           </div>
+
+           {/* Modal ดูสลิปแบบขยายใหญ่ */}
+           {viewSlip && (
+             <div className="fixed inset-0 bg-slate-900/80 flex items-center justify-center z-[100] px-4 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setViewSlip(null)}>
+               <div className="bg-white rounded-2xl p-2 max-w-md w-full shadow-2xl relative animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
+                 <button onClick={() => setViewSlip(null)} className="absolute -top-3 -right-3 w-8 h-8 bg-red-600 text-white rounded-full flex items-center justify-center hover:bg-red-700 shadow-md border-2 border-white">
+                   <i className="fa-solid fa-xmark"></i>
+                 </button>
+                 <img src={viewSlip} alt="Slip Preview" className="w-full h-auto rounded-xl max-h-[80vh] object-contain" />
+               </div>
+             </div>
+           )}
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Dash & Tx ---
+    function AdminDashboardView({ admin, db }) {
+      const isMainAdmin = admin.role === 'Main Admin';
+      const viewableUsers = isMainAdmin ? db.users : db.users.filter(u => String(u.adminId) === String(admin.adminId));
+      const totalBalance = viewableUsers.reduce((sum, u) => sum + (parseFloat(u.balance) || 0), 0);
+      const totalDeposit = viewableUsers.reduce((sum, u) => sum + (parseFloat(u.totalDeposit) || 0), 0);
+      const totalWithdraw = viewableUsers.reduce((sum, u) => sum + (parseFloat(u.totalWithdraw) || 0), 0);
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+          <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 border-b border-slate-100 pb-3 no-print"><i className="fa-solid fa-chart-pie text-[#1e3a8a]"></i> ภาพรวมระบบ (Dashboard)</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 no-print">
+            <div className="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-2xl p-5 text-white shadow-sm relative overflow-hidden">
+              <i className="fa-solid fa-wallet absolute right-4 top-1/2 -translate-y-1/2 text-5xl opacity-10"></i>
+              <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินคงเหลือรวม</p><p className="text-2xl font-bold py-1">{formatMoney(totalBalance)}</p>
+            </div>
+            <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-2xl p-5 text-white shadow-sm relative overflow-hidden">
+              <i className="fa-solid fa-piggy-bank absolute right-4 top-1/2 -translate-y-1/2 text-5xl opacity-10"></i>
+              <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินออมสะสม</p><p className="text-2xl font-bold py-1">{formatMoney(totalDeposit)}</p>
+            </div>
+            <div className="bg-gradient-to-br from-rose-600 to-rose-700 rounded-2xl p-5 text-white shadow-sm relative overflow-hidden">
+              <i className="fa-solid fa-money-bill-transfer absolute right-4 top-1/2 -translate-y-1/2 text-5xl opacity-10"></i>
+              <p className="text-xs font-medium mb-1 opacity-80">ยอดเงินถอนสะสม</p><p className="text-2xl font-bold py-1">{formatMoney(totalWithdraw)}</p>
+            </div>
+            <div className="bg-gradient-to-br from-slate-700 to-slate-800 rounded-2xl p-5 text-white shadow-sm relative overflow-hidden">
+              <i className="fa-solid fa-users absolute right-4 top-1/2 -translate-y-1/2 text-5xl opacity-10"></i>
+              <p className="text-xs font-medium mb-1 opacity-80">จำนวนสมาชิก (ในการดูแล)</p><p className="text-2xl font-bold py-1">{viewableUsers.length} <span className="text-sm font-normal">คน</span></p>
+            </div>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm mt-6 no-print">
+            <div className="p-4 flex items-center gap-2 border-b border-slate-100 bg-slate-50/50"><i className="fa-solid fa-address-book text-slate-400"></i><h3 className="font-semibold text-slate-700 text-sm">รายชื่อบัญชีสมาชิก</h3></div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-center whitespace-nowrap">
+                <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                  <tr><th className="px-4 py-3 font-medium">วันที่สมัคร</th><th className="px-4 py-3 font-medium">ผู้ดูแล</th><th className="px-4 py-3 font-medium text-left">ชื่อ-นามสกุล</th><th className="px-4 py-3 font-medium">เลขบัญชี</th><th className="px-4 py-3 font-medium text-right">ฝากสะสม</th><th className="px-4 py-3 font-medium text-right">คงเหลือสุทธิ</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-700">
+                   {viewableUsers.map(u => (
+                     <tr key={u.id} className="hover:bg-slate-50 transition-colors">
+                       <td className="px-4 py-3 text-xs text-slate-500">{formatDateOnly(u.joinDate)}</td><td className="px-4 py-3 text-xs bg-slate-50">{u.adminId}</td>
+                       <td className="px-4 py-3 text-left font-medium">{u.prefix}{u.name}</td><td className="px-4 py-3 font-mono text-xs">{u.accNo}</td>
+                       <td className="px-4 py-3 text-right text-emerald-600 font-medium">{formatMoney(u.totalDeposit)}</td><td className="px-4 py-3 text-right font-bold text-[#1e3a8a]">{formatMoney(u.balance)}</td>
+                     </tr>
+                   ))}
+                   {viewableUsers.length === 0 && <tr><td colSpan="6" className="text-center py-8 text-slate-400 text-xs">ไม่มีข้อมูลสมาชิก</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function AdminTransactionView({ admin, db, updateDb, showAlert, showConfirm }) {
+      const [search, setSearch] = useState('');
+      const [showDropdown, setShowDropdown] = useState(false);
+      const [selectedUser, setSelectedUser] = useState(null);
+      const [amount, setAmount] = useState('');
+      const searchRef = useRef(null);
+
+      const isMainAdmin = admin.role === 'Main Admin';
+      const viewableUsers = isMainAdmin ? db.users : db.users.filter(u => String(u.adminId) === String(admin.adminId));
+
+      useEffect(() => {
+        function handleClickOutside(event) { if (searchRef.current && !searchRef.current.contains(event.target)) setShowDropdown(false); }
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+      }, [searchRef]);
+
+      const filteredUsers = viewableUsers.filter(u => u.accNo.includes(search) || u.name.toLowerCase().includes(search.toLowerCase()) || u.nickname.toLowerCase().includes(search.toLowerCase()));
+
+      const handleSearchSubmit = (e) => {
+        e.preventDefault();
+        const user = viewableUsers.find(u => u.accNo === search || u.name === search || u.nickname === search);
+        setSelectedUser(user || null); setShowDropdown(false);
+        if(!user) showAlert('ไม่พบข้อมูลบัญชีในระบบ');
+      };
+
+      const handleSelectUser = (user) => { setSearch(user.accNo); setSelectedUser(user); setShowDropdown(false); };
+
+      const handleTransaction = (type) => {
+        if(!selectedUser || !amount || isNaN(amount) || amount <= 0) return;
+        const numAmount = parseFloat(amount);
+        if (type === 'Withdraw' && numAmount > parseFloat(selectedUser.balance)) { showAlert('ยอดเงินคงเหลือไม่เพียงพอ'); return; }
+
+        showConfirm(`ยืนยันทำรายการ ${type === 'Deposit' ? 'ฝาก' : 'ถอน'} ยอด ${formatMoney(numAmount)} บาท ?`, () => {
+          const newBalance = type === 'Deposit' ? (parseFloat(selectedUser.balance)||0) + numAmount : (parseFloat(selectedUser.balance)||0) - numAmount;
+          const newTx = { id: Date.now().toString(), date: new Date().toISOString(), adminId: admin.adminId, accNo: selectedUser.accNo, type: type, amount: numAmount, balance: newBalance };
+          const updatedUser = { ...selectedUser, balance: newBalance };
+          if(type === 'Deposit') updatedUser.totalDeposit = (parseFloat(selectedUser.totalDeposit)||0) + numAmount;
+          if(type === 'Withdraw') updatedUser.totalWithdraw = (parseFloat(selectedUser.totalWithdraw)||0) + numAmount;
+          updateDb('transactions', [newTx, ...db.transactions]);
+          updateDb('users', db.users.map(u => u.accNo === selectedUser.accNo ? updatedUser : u));
+          showAlert('บันทึกรายการสำเร็จ'); setSelectedUser(updatedUser); setAmount('');
+        });
+      };
+
+      const userTransactions = selectedUser ? db.transactions.filter(t => t.accNo === selectedUser.accNo).sort((a,b) => new Date(b.date) - new Date(a.date)) : [];
+
+      return (
+        <div className="animate-in fade-in duration-300">
+          <div className="space-y-6 no-print">
+            <div className="flex flex-col xl:flex-row xl:items-center gap-4 border-b border-slate-100 pb-4">
+               <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 shrink-0"><i className="fa-solid fa-money-bill-transfer text-[#1e3a8a]"></i> ฝาก-ถอนเงิน</h3>
+               <div className="flex-1 max-w-sm relative xl:ml-auto" ref={searchRef}>
+                  <form onSubmit={handleSearchSubmit} className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><i className="fa-solid fa-magnifying-glass"></i></div>
+                    <input type="text" placeholder="ค้นหาเลขบัญชี หรือ ชื่อ..." value={search} onChange={e => { setSearch(e.target.value); setShowDropdown(true); }} onFocus={() => setShowDropdown(true)} className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm transition-all shadow-sm" required />
+                  </form>
+                  {showDropdown && search && (
+                    <div className="absolute top-12 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto z-50 p-1.5">
+                      {filteredUsers.length === 0 ? <div className="p-3 text-center text-slate-400 text-xs">ไม่พบข้อมูล</div> : filteredUsers.map(u => (
+                          <div key={u.id} onClick={() => handleSelectUser(u)} className="p-2 hover:bg-slate-50 rounded-lg cursor-pointer flex items-center gap-3 transition-colors">
+                             <div className="w-8 h-8 rounded-full bg-slate-100 overflow-hidden flex-shrink-0 border border-slate-200">{u.photo ? <img src={u.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user text-slate-300 text-xs m-auto mt-2 block text-center"></i>}</div>
+                             <div><p className="font-semibold text-slate-800 text-xs">{u.prefix}{u.name}</p><p className="text-[10px] text-slate-500 font-mono">{u.accNo}</p></div>
+                          </div>
+                      ))}
+                    </div>
+                  )}
+               </div>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
+              <div className="xl:col-span-3 space-y-6">
+                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-2xl p-4 text-white shadow-sm"><p className="text-xs font-medium mb-1 opacity-80">ยอดเงินคงเหลือสุทธิ</p><p className="text-2xl font-bold py-1">{selectedUser ? formatMoney(selectedUser.balance) : '00.00'}</p></div>
+                    <div className="bg-gradient-to-br from-blue-700 to-blue-800 rounded-2xl p-4 text-white shadow-sm"><p className="text-xs font-medium mb-1 opacity-80">ยอดเงินฝากสะสม</p><p className="text-2xl font-bold py-1">{selectedUser ? formatMoney(selectedUser.totalDeposit) : '00.00'}</p></div>
+                    <div className="bg-gradient-to-br from-rose-600 to-rose-700 rounded-2xl p-4 text-white shadow-sm"><p className="text-xs font-medium mb-1 opacity-80">ยอดเงินถอนสะสม</p><p className="text-2xl font-bold py-1">{selectedUser ? formatMoney(selectedUser.totalWithdraw) : '00.00'}</p></div>
+                 </div>
+                 <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col md:flex-row items-end gap-6 shadow-sm">
+                    <div className="flex-1 w-full">
+                       <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ระบุจำนวนเงิน (THB)</label>
+                       <input type="number" min="1" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} disabled={!selectedUser} className="w-full p-3 text-lg font-bold rounded-xl border border-slate-300 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none shadow-sm transition-all" placeholder="0.00" />
+                    </div>
+                    <div className="flex gap-3 w-full md:w-auto">
+                       <button onClick={() => handleTransaction('Deposit')} disabled={!selectedUser} className="flex-1 md:w-32 py-3 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm transition-colors"><i className="fa-solid fa-arrow-down"></i> ฝากเงิน</button>
+                       <button onClick={() => handleTransaction('Withdraw')} disabled={!selectedUser} className="flex-1 md:w-32 py-3 bg-rose-600 text-white rounded-xl text-sm font-semibold hover:bg-rose-700 flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm transition-colors"><i className="fa-solid fa-arrow-up"></i> ถอนเงิน</button>
+                    </div>
+                 </div>
+              </div>
+              <div className="xl:col-span-1 border-t xl:border-t-0 xl:border-l border-slate-200 pt-6 xl:pt-0 xl:pl-6 flex flex-col items-center justify-center">
+                 {selectedUser ? (
+                   <>
+                     <div className="w-24 h-24 rounded-full border-2 border-slate-200 overflow-hidden mb-4 bg-slate-50 flex items-center justify-center text-slate-300 text-4xl shadow-sm">{selectedUser.photo ? <img src={selectedUser.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user"></i>}</div>
+                     <h2 className="text-base font-bold text-slate-800 text-center">{selectedUser.prefix}{selectedUser.name}</h2>
+                     <p className="text-slate-500 text-center mb-6 text-xs">({selectedUser.nickname || '-'})</p>
+                     <div className="w-full space-y-2.5 text-slate-600 text-xs font-medium">
+                       <div className="flex items-center gap-2"><i className="fa-solid fa-id-card w-4 text-center text-slate-400"></i> <span className="font-mono">{selectedUser.accNo}</span></div>
+                       <div className="flex items-center gap-2"><i className="fa-solid fa-phone w-4 text-center text-slate-400"></i> <span>{selectedUser.phone}</span></div>
+                       <div className="flex items-center gap-2"><i className="fa-solid fa-user-shield w-4 text-center text-slate-400"></i> <span className="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">{selectedUser.adminId}</span></div>
+                     </div>
+                   </>
+                 ) : <div className="text-slate-400 text-center p-6"><i className="fa-solid fa-magnifying-glass text-3xl mb-3 block opacity-20"></i><span className="text-xs font-medium">ค้นหาสมาชิก<br/>เพื่อทำรายการ</span></div>}
+              </div>
+            </div>
+
+            {selectedUser && (
+              <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm mt-6">
+                <div className="p-4 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
+                   <h3 className="font-bold flex items-center gap-2 text-sm text-slate-700"><i className="fa-solid fa-list-ul text-[#1e3a8a]"></i> ประวัติทำรายการ</h3>
+                   <button onClick={()=>window.print()} className="flex items-center gap-1.5 border border-slate-300 text-slate-600 hover:bg-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors bg-white"><i className="fa-solid fa-print"></i> พิมพ์เอกสาร</button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-center whitespace-nowrap">
+                    <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                      <tr><th className="px-4 py-3 font-medium">วัน/เดือน/ปี เวลา</th><th className="px-4 py-3 font-medium">ผู้ทำรายการ</th><th className="px-4 py-3 text-left font-medium">รายการบัญชี</th><th className="px-4 py-3 text-right font-medium">ฝากเข้า</th><th className="px-4 py-3 text-right font-medium">ถอนออก</th><th className="px-4 py-3 text-right font-medium">คงเหลือ</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                      {userTransactions.length === 0 && <tr><td colSpan="6" className="py-8 text-slate-400 text-xs">ไม่มีประวัติ</td></tr>}
+                      {userTransactions.map(t => (
+                        <tr key={t.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 text-xs text-slate-500">{formatDate(t.date)}</td><td className="px-4 py-3 text-xs">{t.adminId}</td><td className="px-4 py-3 text-left font-medium text-slate-800">{selectedUser.prefix}{selectedUser.name}</td>
+                          <td className="px-4 py-3 text-right text-emerald-600 font-semibold">{t.type === 'Deposit' ? `+${formatMoney(t.amount)}` : '-'}</td><td className="px-4 py-3 text-right text-rose-600 font-semibold">{t.type === 'Withdraw' ? `-${formatMoney(t.amount)}` : '-'}</td>
+                          <td className="px-4 py-3 text-right font-bold text-[#1e3a8a]">{formatMoney(t.balance)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+          <StatementPrintTemplate user={selectedUser} transactions={userTransactions} />
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Edit Users ---
+    function AdminAddUserView({ admin, db, updateDb, showAlert }) {
+      const [formData, setFormData] = useState({ prefix: 'นาย', name: '', nickname: '', dob: '', phone: '', details: '', photo: '' });
+      const [generatedData, setGeneratedData] = useState({ accNo: '', pin: '' });
+      const [showPin, setShowPin] = useState(false);
+
+      useEffect(() => { setGeneratedData({ accNo: generateAccNo(), pin: generatePIN() }); }, []);
+
+      const handleChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
+      const handlePhotoUpload = (e) => { const file = e.target.files[0]; if(file) compressImage(file, (res) => setFormData({...formData, photo: res})); };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        const newUser = { id: Date.now().toString(), ...formData, accNo: generatedData.accNo, pin: generatedData.pin, joinDate: new Date().toISOString(), adminId: admin.adminId, totalDeposit: 0, totalWithdraw: 0, balance: 0 };
+        updateDb('users', [...db.users, newUser]);
+        showAlert('เปิดบัญชีสมาชิกใหม่สำเร็จ');
+        setFormData({ prefix: 'นาย', name: '', nickname: '', dob: '', phone: '', details: '', photo: '' });
+        setGeneratedData({ accNo: generateAccNo(), pin: generatePIN() });
+      };
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm animate-in fade-in max-w-4xl mx-auto no-print">
+           <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2 border-b border-slate-100 pb-3"><i className="fa-solid fa-user-plus text-[#1e3a8a]"></i> สร้างบัญชีสมาชิกใหม่</h3>
+           <form onSubmit={handleSubmit} className="space-y-6">
+             <div className="flex items-center gap-6 mb-6">
+               <div className="w-24 h-24 rounded-full bg-slate-50 border border-dashed border-slate-300 flex items-center justify-center overflow-hidden relative cursor-pointer text-slate-300 hover:bg-slate-100 transition-colors">
+                 {formData.photo ? <img src={formData.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-camera text-2xl"></i>}
+                 <input type="file" accept="image/*" onChange={handlePhotoUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
+               </div>
+               <div><span className="block font-semibold text-slate-700 text-sm">รูปโปรไฟล์</span><span className="text-xs text-slate-400">คลิกเพื่ออัปโหลด</span></div>
+             </div>
+             <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">คำนำหน้า *</label><select name="prefix" value={formData.prefix} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm"><option value="นาย">นาย</option><option value="นาง">นาง</option><option value="นางสาว">นางสาว</option><option value="ด.ช.">ด.ช.</option><option value="ด.ญ.">ด.ญ.</option></select></div>
+               <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อ-นามสกุล *</label><input type="text" name="name" required value={formData.name} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อเล่น *</label><input type="text" name="nickname" required value={formData.nickname} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-1 relative"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">วันเกิด *</label><input type="date" name="dob" required value={formData.dob} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เบอร์มือถือ *</label><input type="tel" pattern="[0-9]{10}" name="phone" required value={formData.phone} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รายละเอียดเพิ่มเติม</label><input type="text" name="details" value={formData.details} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+             </div>
+             <div className="bg-slate-50 p-5 rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-6 mt-4 border border-slate-200">
+               <div>
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เลขที่บัญชี (ระบบสร้างอัตโนมัติ)</label>
+                 <div className="flex gap-2">
+                   <input type="text" readOnly value={generatedData.accNo} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono text-center text-sm shadow-sm" />
+                   <button type="button" onClick={()=>setGeneratedData({...generatedData, accNo: generateAccNo()})} className="px-3 py-2 bg-slate-200 text-slate-600 rounded-xl font-medium flex items-center gap-1 hover:bg-slate-300 shrink-0 text-xs transition-colors"><i className="fa-solid fa-rotate"></i></button>
+                 </div>
+               </div>
+               <div>
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รหัส PIN 6 หลัก (ใช้เข้าสู่ระบบ)</label>
+                 <div className="flex gap-2 relative">
+                   <input type={showPin ? "text" : "password"} readOnly value={generatedData.pin} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono text-center tracking-[0.5em] text-sm shadow-sm" />
+                   <button type="button" onClick={()=>setShowPin(!showPin)} className="absolute right-[56px] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 px-2"><i className={`fa-solid ${showPin ? 'fa-eye-slash' : 'fa-eye'}`}></i></button>
+                   <button type="button" onClick={()=>setGeneratedData({...generatedData, pin: generatePIN()})} className="px-3 py-2 bg-slate-200 text-slate-600 rounded-xl font-medium flex items-center gap-1 hover:bg-slate-300 shrink-0 text-xs transition-colors"><i className="fa-solid fa-rotate"></i></button>
+                 </div>
+               </div>
+             </div>
+             <div className="flex justify-end pt-4 border-t border-slate-100">
+               <button type="submit" className="px-8 py-2.5 bg-[#1e3a8a] text-white rounded-xl font-medium shadow-sm hover:bg-blue-800 flex items-center gap-2 text-sm transition-colors"><i className="fa-solid fa-check"></i> บันทึกข้อมูล</button>
+             </div>
+           </form>
+        </div>
+      );
+    }
+
+    function AdminManageUserView({ admin, db, updateDb, showAlert, showConfirm }) {
+      const [search, setSearch] = useState('');
+      const [showDropdown, setShowDropdown] = useState(false);
+      const [editingUser, setEditingUser] = useState(null);
+      const [showPin, setShowPin] = useState(false);
+      const searchRef = useRef(null);
+      const isMainAdmin = admin.role === 'Main Admin';
+      const viewableUsers = isMainAdmin ? db.users : db.users.filter(u => String(u.adminId) === String(admin.adminId));
+
+      useEffect(() => {
+        function handleClickOutside(event) { if (searchRef.current && !searchRef.current.contains(event.target)) setShowDropdown(false); }
+        document.addEventListener("mousedown", handleClickOutside); return () => document.removeEventListener("mousedown", handleClickOutside);
+      }, [searchRef]);
+
+      const filteredUsers = viewableUsers.filter(u => u.accNo.includes(search) || u.name.toLowerCase().includes(search.toLowerCase()) || u.nickname.toLowerCase().includes(search.toLowerCase()));
+
+      const handleSearchSubmit = (e) => {
+        e.preventDefault(); const user = viewableUsers.find(u => u.accNo === search || u.name === search || u.nickname === search);
+        setEditingUser(user ? { ...user } : null); setShowDropdown(false); if(!user) showAlert('ไม่พบข้อมูลบัญชีในระบบ');
+      };
+
+      const handleSelectUser = (user) => { setSearch(user.accNo); setEditingUser({ ...user }); setShowDropdown(false); };
+      const handleChange = (e) => setEditingUser({...editingUser, [e.target.name]: e.target.value});
+      const handlePhotoUpload = (e) => { const file = e.target.files[0]; if(file) compressImage(file, (res) => setEditingUser({...editingUser, photo: res})); };
+
+      const handleSave = (e) => { e.preventDefault(); updateDb('users', db.users.map(u => u.id === editingUser.id ? editingUser : u)); showAlert('อัปเดตข้อมูลสำเร็จ'); setEditingUser(null); setSearch(''); };
+      const handleDelete = () => {
+        if(!isMainAdmin) { showAlert('ไม่อนุญาตให้สิทธิ์ Standard Admin ลบข้อมูล'); return; }
+        showConfirm(`ยืนยันลบบัญชี ${editingUser.accNo} แบบถาวร?`, () => { updateDb('users', db.users.filter(u => u.id !== editingUser.id)); showAlert('ลบข้อมูลเรียบร้อย'); setEditingUser(null); setSearch(''); });
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in max-w-4xl mx-auto no-print">
+           <div className="flex flex-col md:flex-row md:items-center gap-4 border-b border-slate-100 pb-4">
+             <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 shrink-0"><i className="fa-solid fa-user-pen text-[#1e3a8a]"></i> จัดการบัญชีสมาชิก</h3>
+             <div className="flex-1 max-w-sm relative md:ml-auto" ref={searchRef}>
+                <form onSubmit={handleSearchSubmit} className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><i className="fa-solid fa-magnifying-glass"></i></div>
+                  <input type="text" placeholder="ค้นหาเลขบัญชี หรือ ชื่อ..." value={search} onChange={e => { setSearch(e.target.value); setShowDropdown(true); }} onFocus={() => setShowDropdown(true)} className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm transition-all shadow-sm" required />
+                </form>
+                {showDropdown && search && (
+                  <div className="absolute top-12 left-0 right-0 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto z-50 p-1.5">
+                    {filteredUsers.length === 0 ? <div className="p-3 text-center text-slate-400 text-xs">ไม่พบข้อมูล</div> : filteredUsers.map(u => (
+                        <div key={u.id} onClick={() => handleSelectUser(u)} className="p-2 hover:bg-slate-50 rounded-lg cursor-pointer flex items-center gap-3 transition-colors">
+                           <div className="w-8 h-8 rounded-full bg-slate-100 overflow-hidden flex-shrink-0 border border-slate-200">{u.photo ? <img src={u.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user text-slate-300 text-xs m-auto mt-2 block text-center"></i>}</div>
+                           <div><p className="font-semibold text-slate-800 text-xs">{u.prefix}{u.name}</p><p className="text-[10px] text-slate-500 font-mono">{u.accNo}</p></div>
+                        </div>
+                    ))}
+                  </div>
+                )}
+             </div>
+           </div>
+
+           {editingUser && (
+             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+               <form onSubmit={handleSave} className="space-y-6">
+                 <div className="flex items-center gap-6 mb-6">
+                   <div className="w-24 h-24 rounded-full bg-slate-50 border border-dashed border-slate-300 flex items-center justify-center overflow-hidden relative cursor-pointer text-slate-300 hover:bg-slate-100 transition-colors">
+                     {editingUser.photo ? <img src={editingUser.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-camera text-2xl"></i>}
+                     <input type="file" accept="image/*" onChange={handlePhotoUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
+                   </div>
+                   <div><span className="block font-semibold text-slate-700 text-sm">รูปโปรไฟล์</span><span className="text-xs text-slate-400">คลิกอัปโหลดใหม่</span></div>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">คำนำหน้า *</label><select name="prefix" value={editingUser.prefix} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm"><option value="นาย">นาย</option><option value="นาง">นาง</option><option value="นางสาว">นางสาว</option><option value="ด.ช.">ด.ช.</option><option value="ด.ญ.">ด.ญ.</option></select></div>
+                   <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อ-นามสกุล *</label><input type="text" name="name" required value={editingUser.name} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อเล่น *</label><input type="text" name="nickname" required value={editingUser.nickname} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-1 relative"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">วันเกิด *</label><input type="date" name="dob" required value={editingUser.dob} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เบอร์มือถือ *</label><input type="tel" name="phone" required value={editingUser.phone} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รายละเอียดเพิ่มเติม</label><input type="text" name="details" value={editingUser.details} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                 </div>
+                 <div className="bg-slate-50 p-5 rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-6 mt-4 border border-slate-200">
+                   <div><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เลขบัญชี (แก้ไขไม่ได้)</label><input type="text" disabled value={editingUser.accNo} className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl font-mono text-center text-sm text-slate-400 cursor-not-allowed" /></div>
+                   <div>
+                     <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รหัส PIN 6 หลัก</label>
+                     <div className="flex gap-2 relative">
+                       <input type={showPin ? "text" : "password"} name="pin" value={editingUser.pin} onChange={handleChange} maxLength="6" className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono text-center tracking-[0.5em] text-sm shadow-sm" />
+                       <button type="button" onClick={()=>setShowPin(!showPin)} className="absolute right-[56px] top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 px-2"><i className={`fa-solid ${showPin ? 'fa-eye-slash' : 'fa-eye'}`}></i></button>
+                       <button type="button" onClick={()=>setEditingUser({...editingUser, pin: generatePIN()})} className="px-3 py-2 bg-slate-200 text-slate-600 rounded-xl font-medium flex items-center gap-1 hover:bg-slate-300 shrink-0 text-xs transition-colors"><i className="fa-solid fa-rotate"></i></button>
+                     </div>
+                   </div>
+                 </div>
+                 <div className="flex flex-col md:flex-row justify-between items-center pt-4 border-t border-slate-100">
+                   {isMainAdmin ? <button type="button" onClick={handleDelete} className="px-5 py-2.5 bg-white border border-red-200 text-red-600 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors flex items-center gap-2 mb-4 md:mb-0 w-full md:w-auto justify-center"><i className="fa-solid fa-trash-can"></i> ลบข้อมูล</button> : <div/>}
+                   <div className="flex gap-3 w-full md:w-auto">
+                     <button type="button" onClick={()=>setEditingUser(null)} className="flex-1 md:flex-none px-6 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-medium hover:bg-slate-200 transition-colors">ยกเลิก</button>
+                     <button type="submit" className="flex-1 md:flex-none px-8 py-2.5 bg-[#1e3a8a] text-white rounded-xl text-sm font-medium shadow-sm hover:bg-blue-800 flex items-center justify-center gap-2 transition-colors"><i className="fa-solid fa-check"></i> บันทึกอัปเดต</button>
+                   </div>
+                 </div>
+               </form>
+             </div>
+           )}
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin User List View ---
+    function AdminUserListView({ admin, db }) {
+      const [search, setSearch] = useState('');
+      const [showPinId, setShowPinId] = useState(null); // ใช้เพื่อเปิด/ปิดรหัส PIN
+
+      const isMainAdmin = admin.role === 'Main Admin';
+      const viewableUsers = isMainAdmin ? db.users : db.users.filter(u => String(u.adminId) === String(admin.adminId));
+
+      const filteredUsers = viewableUsers.filter(u => 
+        u.accNo.includes(search) || 
+        u.name.toLowerCase().includes(search.toLowerCase()) || 
+        u.nickname.toLowerCase().includes(search.toLowerCase()) ||
+        u.phone.includes(search)
+      );
+
+      return (
+        <div className="space-y-6 animate-in fade-in duration-300">
+           <div className="flex flex-col md:flex-row md:items-center gap-4 border-b border-slate-100 pb-4">
+             <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 shrink-0"><i className="fa-solid fa-address-book text-[#1e3a8a]"></i> รายการสมาชิกในระบบ</h3>
+             <div className="flex-1 max-w-sm relative md:ml-auto">
+               <div className="relative">
+                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><i className="fa-solid fa-magnifying-glass"></i></div>
+                 <input type="text" placeholder="ค้นหาชื่อ, เลขบัญชี, เบอร์โทร..." value={search} onChange={e=>setSearch(e.target.value)} className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm transition-all shadow-sm" />
+               </div>
+             </div>
+           </div>
+           
+           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+             <div className="overflow-x-auto">
+               <table className="w-full text-sm text-center whitespace-nowrap">
+                 <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                   <tr>
+                     <th className="px-4 py-3 font-medium">รูปภาพ</th>
+                     <th className="px-4 py-3 font-medium">วันที่สมัคร</th>
+                     <th className="px-4 py-3 font-medium text-left">ชื่อ-นามสกุล (ชื่อเล่น)</th>
+                     <th className="px-4 py-3 font-medium">วันเกิด</th>
+                     <th className="px-4 py-3 font-medium">เลขบัญชี</th>
+                     <th className="px-4 py-3 font-medium">รหัส PIN</th>
+                     <th className="px-4 py-3 font-medium">เบอร์มือถือ</th>
+                   </tr>
+                 </thead>
+                 <tbody className="divide-y divide-slate-100 text-slate-700">
+                   {filteredUsers.length === 0 && <tr><td colSpan="7" className="text-center py-8 text-slate-400 text-xs">ไม่พบข้อมูลสมาชิก</td></tr>}
+                   {filteredUsers.map(u => (
+                     <tr key={u.id} className="hover:bg-slate-50 transition-colors">
+                       <td className="px-4 py-3 flex justify-center">
+                         <div className="w-8 h-8 rounded-full border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center">
+                           {u.photo ? <img src={u.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user text-slate-300 text-xs"></i>}
+                         </div>
+                       </td>
+                       <td className="px-4 py-3 text-xs text-slate-500">{formatDateOnly(u.joinDate)}</td>
+                       <td className="px-4 py-3 text-left font-medium">{u.prefix}{u.name} <span className="text-xs text-slate-400 font-normal">({u.nickname})</span></td>
+                       <td className="px-4 py-3 text-xs">{formatDateOnly(u.dob)}</td>
+                       <td className="px-4 py-3 font-mono text-xs">{u.accNo}</td>
+                       <td className="px-4 py-3">
+                         <div className="flex items-center justify-center gap-2">
+                           <span className="font-mono font-bold tracking-widest text-[#1e3a8a] bg-blue-50 px-2 py-1 rounded-md border border-blue-100 text-xs">
+                             {showPinId === u.id ? u.pin : '******'}
+                           </span>
+                           <button onClick={() => setShowPinId(showPinId === u.id ? null : u.id)} className="text-slate-400 hover:text-[#1e3a8a] transition-colors px-1">
+                             <i className={`fa-solid ${showPinId === u.id ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                           </button>
+                         </div>
+                       </td>
+                       <td className="px-4 py-3 text-xs">{u.phone}</td>
+                     </tr>
+                   ))}
+                 </tbody>
+               </table>
+             </div>
+           </div>
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Settings & Reports ---
+    function AdminGlobalHistoryView({ db }) {
+      const [dateRange, setDateRange] = useState({ start: '', end: '' });
+
+      let filteredTx = [...db.transactions].sort((a,b) => new Date(b.date) - new Date(a.date));
+      if(dateRange.start && dateRange.end) {
+        const s = new Date(dateRange.start); s.setHours(0,0,0,0);
+        const e = new Date(dateRange.end); e.setHours(23,59,59,999);
+        filteredTx = filteredTx.filter(t => { const d = new Date(t.date); return d >= s && d <= e; });
+      }
+
+      return (
+        <div className="animate-in fade-in max-w-7xl mx-auto">
+          <div className="space-y-6 no-print">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+               <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800"><i className="fa-solid fa-list-check text-[#1e3a8a]"></i> ประวัติระบบทั้งหมด</h3>
+               <div className="flex items-center gap-3 text-slate-700 w-full md:w-auto">
+                 <div className="flex-1"><div className="relative"><input type="date" value={dateRange.start} onChange={e=>setDateRange({...dateRange, start: e.target.value})} className="w-full p-2 text-sm border border-slate-300 rounded-xl outline-none shadow-sm" /></div></div>
+                 <span className="text-sm font-medium">-</span>
+                 <div className="flex-1"><div className="relative"><input type="date" value={dateRange.end} onChange={e=>setDateRange({...dateRange, end: e.target.value})} className="w-full p-2 text-sm border border-slate-300 rounded-xl outline-none shadow-sm" /></div></div>
+                 <button onClick={() => setDateRange({start:'', end:''})} className="bg-slate-100 px-3 py-2 rounded-xl hover:bg-slate-200 text-xs font-medium border border-slate-200">ล้าง</button>
+               </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+              <div className="p-4 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
+                 <h3 className="font-semibold text-slate-700 text-sm">รายการฝาก-ถอน ในระบบ</h3>
+                 <button onClick={()=>window.print()} className="flex items-center gap-1.5 border border-slate-300 text-slate-600 hover:bg-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors bg-white"><i className="fa-solid fa-print"></i> พิมพ์เอกสาร</button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-center whitespace-nowrap">
+                  <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                    <tr><th className="px-4 py-3 font-medium">วัน/เดือน/ปี เวลา</th><th className="px-4 py-3 font-medium">ผู้ทำรายการ</th><th className="px-4 py-3 text-left font-medium">รายการบัญชี</th><th className="px-4 py-3 text-right font-medium">ฝากเข้า</th><th className="px-4 py-3 text-right font-medium">ถอนออก</th><th className="px-4 py-3 text-right font-medium">คงเหลือ</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {filteredTx.length === 0 && <tr><td colSpan="6" className="py-8 text-slate-400 text-xs text-center">ไม่มีข้อมูล</td></tr>}
+                    {filteredTx.map(t => {
+                      const user = db.users.find(u => u.accNo === t.accNo);
+                      const name = user ? `${user.prefix}${user.name}` : t.accNo;
+                      return (
+                        <tr key={t.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-4 py-3 text-xs text-slate-500">{formatDate(t.date)}</td>
+                          <td className="px-4 py-3 text-xs">{t.adminId}</td>
+                          <td className="px-4 py-3 text-left font-medium">{name}</td>
+                          <td className="px-4 py-3 text-right text-emerald-600 font-semibold">{t.type === 'Deposit' ? `+${formatMoney(t.amount)}` : '-'}</td>
+                          <td className="px-4 py-3 text-right text-rose-600 font-semibold">{t.type === 'Withdraw' ? `-${formatMoney(t.amount)}` : '-'}</td>
+                          <td className="px-4 py-3 text-right font-bold text-[#1e3a8a]">{formatMoney(t.balance)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <StatementPrintTemplate user={null} transactions={filteredTx} />
+        </div>
+      );
+    }
+
+    function AdminManageFeesView({ db, updateDb, showAlert }) {
+      const [fees, setFees] = useState(db.settings);
+      const handleSave = () => { updateDb('settings', fees); showAlert('อัปเดตการตั้งค่าสำเร็จ'); };
+
+      return (
+        <div className="space-y-6 animate-in fade-in max-w-4xl mx-auto no-print">
+           <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 border-b border-slate-100 pb-4"><i className="fa-solid fa-percent text-[#1e3a8a]"></i> จัดการผลตอบแทน ค่ารักษาบัญชี</h3>
+           <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-sm bg-white">
+              <div className="flex flex-col md:flex-row border-b border-slate-200 bg-slate-50/50">
+                <div className="flex-1 p-6 text-center border-b md:border-b-0 md:border-r border-slate-200">
+                   <label className="block text-xs font-semibold text-slate-500 mb-2">ร้อยละ % ต่อ 6 เดือนรับผลตอบแทน (ปัจจุบัน)</label>
+                   <input type="text" disabled value={db.settings.interestRate6m} className="w-full max-w-[200px] p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-center text-slate-500 text-sm mx-auto block cursor-not-allowed font-mono" />
+                </div>
+                <div className="flex-1 p-6 text-center bg-white">
+                   <label className="block text-xs font-semibold text-slate-500 mb-2">แก้ไขร้อยละ % ต่อ 6 เดือน</label>
+                   <input type="number" step="0.1" value={fees.interestRate6m} onChange={e=>setFees({...fees, interestRate6m: e.target.value})} className="w-full max-w-[200px] p-2.5 bg-white rounded-xl border border-slate-300 text-center text-sm font-medium focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none mx-auto block shadow-sm transition-all" />
+                </div>
+              </div>
+              <div className="flex flex-col md:flex-row bg-slate-50/50">
+                <div className="flex-1 p-6 text-center border-b md:border-b-0 md:border-r border-slate-200">
+                   <label className="block text-xs font-semibold text-slate-500 mb-2">ค่ารักษาบัญชี บาทต่อเดือน (ปัจจุบัน)</label>
+                   <input type="text" disabled value={db.settings.feeMonthly} className="w-full max-w-[200px] p-2.5 bg-slate-100 rounded-xl border border-slate-200 text-center text-slate-500 text-sm mx-auto block cursor-not-allowed font-mono" />
+                </div>
+                <div className="flex-1 p-6 text-center bg-white">
+                   <label className="block text-xs font-semibold text-slate-500 mb-2">แก้ไขค่ารักษาบัญชี บาทต่อเดือน</label>
+                   <input type="number" value={fees.feeMonthly} onChange={e=>setFees({...fees, feeMonthly: e.target.value})} className="w-full max-w-[200px] p-2.5 bg-white rounded-xl border border-slate-300 text-center text-sm font-medium focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none mx-auto block shadow-sm transition-all" />
+                </div>
+              </div>
+           </div>
+           <div className="flex justify-end pt-4">
+             <button onClick={handleSave} className="px-8 py-2.5 bg-[#1e3a8a] text-white rounded-xl text-sm font-medium shadow-sm hover:bg-blue-800 flex items-center gap-2 transition-colors"><i className="fa-solid fa-check"></i> บันทึกข้อมูล</button>
+           </div>
+        </div>
+      );
+    }
+
+    function AdminProfitsView({ db, updateDb, showAlert, showConfirm }) {
+      const [dateRange, setDateRange] = useState({ start: '', end: '' });
+      const [withdrawAmount, setWithdrawAmount] = useState('');
+      
+      let filteredProfits = [...db.profits].sort((a,b) => new Date(b.date) - new Date(a.date));
+      if(dateRange.start && dateRange.end) {
+        const s = new Date(dateRange.start); s.setHours(0,0,0,0);
+        const e = new Date(dateRange.end); e.setHours(23,59,59,999);
+        filteredProfits = filteredProfits.filter(p => { const d = new Date(p.date); return d >= s && d <= e; });
+      }
+
+      const totalSystemProfit = db.profits.reduce((sum, p) => sum + (parseFloat(p.feeDeducted)||0), 0);
+
+      const profitByMonth = {};
+      db.profits.forEach(p => {
+        if (p.feeDeducted > 0) {
+          const d = new Date(p.date);
+          const monthYear = d.toLocaleString('th-TH', { month: 'short', year: '2-digit' });
+          profitByMonth[monthYear] = (profitByMonth[monthYear] || 0) + parseFloat(p.feeDeducted);
+        }
+      });
+      const monthLabels = Object.keys(profitByMonth).slice(-4);
+      const maxProfit = Math.max(...Object.values(profitByMonth), 1); 
+      const colors = ['#4285F4', '#f6b763', '#b4a0ff', '#EF5350'];
+
+      let cumulativePercent = 0;
+      const total4Months = monthLabels.reduce((s, m) => s + profitByMonth[m], 0) || 1;
+      const conicGradientStr = monthLabels.map((m, i) => {
+          const pct = (profitByMonth[m] / total4Months) * 100;
+          const start = cumulativePercent;
+          cumulativePercent += pct;
+          return `${colors[i]} ${start}% ${cumulativePercent}%`;
+      }).join(', ');
+
+      const today = new Date(); today.setHours(0,0,0,0);
+      const upcomingFees = db.users.map(u => {
+          const joinD = new Date(u.joinDate);
+          let nextD = new Date(today.getFullYear(), today.getMonth(), joinD.getDate());
+          if (nextD < today) nextD.setMonth(nextD.getMonth() + 1); 
+          const diffTime = nextD.getTime() - today.getTime();
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          return { ...u, nextFeeDate: nextD.toISOString(), daysLeft: diffDays };
+      }).filter(u => u.daysLeft <= 7).sort((a,b) => a.daysLeft - b.daysLeft);
+
+      const handleWithdraw = () => {
+        if(!withdrawAmount || isNaN(withdrawAmount) || withdrawAmount <= 0) return;
+        const amount = parseFloat(withdrawAmount);
+        if (amount > totalSystemProfit) { showAlert('ยอดกำไรสะสมไม่เพียงพอ'); return; }
+
+        showConfirm(`ยืนยันการถอนกำไรจำนวน ${formatMoney(amount)} บาท ?`, () => {
+          const newRecord = { id: Date.now().toString(), date: new Date().toISOString(), accNo: '-', accName: 'ถอนเงินกำไร', feeDeducted: -amount, balance: totalSystemProfit - amount };
+          updateDb('profits', [newRecord, ...db.profits]);
+          showAlert(`ถอนกำไร ${formatMoney(amount)} บาท สำเร็จ`);
+          setWithdrawAmount('');
+        });
+      };
+
+      return (
+        <div className="animate-in fade-in print-container max-w-7xl mx-auto">
+          <div className="space-y-6 no-print">
+             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-100 pb-4 no-print">
+               <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800"><i className="fa-solid fa-vault text-[#1e3a8a]"></i> จัดการกำไรในระบบ</h3>
+               <div className="flex items-center gap-3 text-slate-700 w-full md:w-auto">
+                 <div className="flex-1"><div className="relative"><input type="date" value={dateRange.start} onChange={e=>setDateRange({...dateRange, start: e.target.value})} className="w-full p-2 text-sm border border-slate-300 rounded-xl outline-none shadow-sm" /></div></div>
+                 <span className="text-sm font-medium">-</span>
+                 <div className="flex-1"><div className="relative"><input type="date" value={dateRange.end} onChange={e=>setDateRange({...dateRange, end: e.target.value})} className="w-full p-2 text-sm border border-slate-300 rounded-xl outline-none shadow-sm" /></div></div>
+                 <button onClick={() => setDateRange({start:'', end:''})} className="bg-slate-100 px-3 py-2 rounded-xl hover:bg-slate-200 text-xs font-medium border border-slate-200">ล้าง</button>
+               </div>
+             </div>
+
+             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 no-print bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+               <div className="lg:col-span-1 border-r border-slate-100 pr-6 flex flex-col items-center">
+                  <h4 className="font-semibold text-slate-700 text-xs mb-4 uppercase tracking-wider">แนวโน้มรายได้ 4 เดือนล่าสุด</h4>
+                  <div className="relative h-40 border-l border-b border-slate-200 flex items-end justify-around pb-0 w-full max-w-xs mt-2 text-[10px]">
+                     <div className="absolute left-[-35px] top-0 bottom-0 flex flex-col justify-between text-slate-400 text-right pr-2 w-10"><span>{formatMoney(maxProfit)}</span><span>{formatMoney(maxProfit/2)}</span><span>0</span></div>
+                     {monthLabels.length === 0 ? <span className="text-slate-300 self-center font-medium text-xs">ยังไม่มีข้อมูล</span> : 
+                      monthLabels.map((m, i) => {
+                         const val = profitByMonth[m]; const heightPct = (val / maxProfit) * 100;
+                         return (
+                           <div key={i} className="w-10 rounded-t flex flex-col justify-end group relative transition-all" style={{ height: `${heightPct}%`, backgroundColor: colors[i] }}>
+                              <span className="absolute -top-6 left-1/2 -translate-x-1/2 hidden group-hover:block bg-slate-800 text-white px-1.5 py-0.5 rounded text-[9px] z-10 whitespace-nowrap shadow-sm">{formatMoney(val)}</span>
+                           </div>
+                         );
+                      })
+                     }
+                  </div>
+                  <div className="flex justify-around text-[10px] font-medium text-slate-500 mt-2 w-full max-w-xs">{monthLabels.map((m, i) => <span key={i}>{m}</span>)}</div>
+               </div>
+
+               <div className="flex flex-col items-center justify-center relative border-r border-slate-100 pr-6 py-2">
+                  <h4 className="font-semibold text-slate-700 text-xs mb-4 uppercase tracking-wider">สัดส่วนรายได้</h4>
+                  {monthLabels.length === 0 ? <div className="w-32 h-32 rounded-full border-2 border-slate-100 flex items-center justify-center text-slate-300 text-xs">ไม่มีข้อมูล</div> :
+                    <div className="w-32 h-32 rounded-full shadow-inner relative" style={{background: `conic-gradient(${conicGradientStr})`}}></div>
+                  }
+                  <div className="flex flex-wrap justify-center gap-2 mt-4 text-[10px] font-medium text-slate-500">
+                    {monthLabels.map((m, i) => (<span key={i} className="flex items-center gap-1"><span className="w-2 h-2 rounded-full" style={{backgroundColor: colors[i]}}></span> {m}</span>))}
+                  </div>
+               </div>
+
+               <div className="flex flex-col justify-center gap-6 pl-2">
+                  <div className="bg-slate-50 rounded-xl p-4 border border-slate-100 text-center">
+                     <label className="block text-xs font-semibold text-slate-500 mb-1">ยอดกำไรสะสมสุทธิ (THB)</label>
+                     <div className="text-3xl font-bold text-emerald-600">{formatMoney(totalSystemProfit)}</div>
+                  </div>
+                  <div>
+                     <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">สั่งถอนกำไรออก (THB)</label>
+                     <div className="flex gap-2">
+                        <input type="number" min="1" step="0.01" value={withdrawAmount} onChange={e=>setWithdrawAmount(e.target.value)} className="w-full p-2.5 rounded-xl border border-slate-300 focus:border-red-400 focus:ring-1 focus:ring-red-400 outline-none text-sm font-medium shadow-sm" placeholder="0.00" />
+                        <button onClick={handleWithdraw} className="bg-rose-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium shadow-sm hover:bg-rose-700 flex items-center gap-1.5 transition-colors shrink-0"><i className="fa-solid fa-arrow-up"></i> ถอน</button>
+                     </div>
+                  </div>
+               </div>
+             </div>
+
+             <div className="bg-orange-50 rounded-2xl border border-orange-100 overflow-hidden shadow-sm no-print">
+               <div className="p-3 bg-orange-100/50 border-b border-orange-100 flex items-center gap-2"><i className="fa-solid fa-bell text-orange-600 text-sm ml-1"></i><h3 className="font-semibold text-orange-800 text-xs">กำหนดชำระค่าธรรมเนียม ภายใน 7 วัน</h3></div>
+               <div className="p-0 overflow-x-auto">
+                 {upcomingFees.length === 0 ? <p className="text-center text-xs text-orange-400/80 py-4">ไม่มีรายการเรียกเก็บ</p> : (
+                   <table className="w-full text-sm text-center whitespace-nowrap">
+                     <tbody className="text-slate-700">
+                       {upcomingFees.map(u => (
+                         <tr key={u.id} className="border-b border-orange-50 last:border-0 hover:bg-orange-100/30 transition-colors">
+                           <td className="px-4 py-2.5 text-left text-xs font-medium">{u.prefix}{u.name} <span className="text-[10px] text-slate-400 ml-1">({u.accNo})</span></td>
+                           <td className="px-4 py-2.5 text-xs text-slate-500">{u.phone}</td><td className="px-4 py-2.5 text-xs text-orange-600 font-medium">ครบกำหนด: {formatDateOnly(u.nextFeeDate)}</td>
+                           <td className="px-4 py-2.5 text-right"><span className="bg-orange-500 text-white px-2 py-0.5 rounded text-[10px] font-medium shadow-sm">อีก {u.daysLeft} วัน</span></td>
+                         </tr>
+                       ))}
+                     </tbody>
+                   </table>
+                 )}
+               </div>
+             </div>
+
+             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm no-print">
+                <div className="p-4 flex items-center justify-between border-b border-slate-100 bg-slate-50/50">
+                   <h3 className="font-bold flex items-center gap-2 text-sm text-slate-700"><i className="fa-solid fa-list-ul text-[#1e3a8a]"></i> ประวัติรายได้</h3>
+                   <button onClick={()=>window.print()} className="flex items-center gap-1.5 border border-slate-300 text-slate-600 hover:bg-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-colors bg-white"><i className="fa-solid fa-print"></i> พิมพ์เอกสาร</button>
+                </div>
+                <div className="overflow-x-auto">
+                   <table className="w-full text-sm text-center whitespace-nowrap">
+                     <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                       <tr><th className="px-4 py-3 font-medium">วัน/เดือน/ปี เวลา</th><th className="px-4 py-3 font-medium text-left">รายการบัญชี</th><th className="px-4 py-3 font-medium">เลขบัญชี</th><th className="px-4 py-3 text-right font-medium">จำนวนเงิน</th><th className="px-4 py-3 text-right font-medium">คงเหลือสะสม</th></tr>
+                     </thead>
+                     <tbody className="divide-y divide-slate-100 text-slate-700">
+                       {filteredProfits.length === 0 && <tr><td colSpan="5" className="py-8 text-slate-400 text-xs text-center">ไม่มีข้อมูล</td></tr>}
+                       {filteredProfits.map(p => (
+                         <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                           <td className="px-4 py-3 text-xs text-slate-500">{formatDate(p.date)}</td><td className="px-4 py-3 text-left font-medium text-slate-800">{p.accName}</td><td className="px-4 py-3 font-mono text-xs">{p.accNo}</td>
+                           <td className={`px-4 py-3 text-right font-semibold ${p.feeDeducted < 0 ? 'text-rose-600' : 'text-emerald-600'}`}>{p.feeDeducted < 0 ? '' : '+'}{formatMoney(p.feeDeducted)}</td>
+                           <td className="px-4 py-3 text-right font-bold text-[#1e3a8a]">{formatMoney(p.balance)}</td>
+                         </tr>
+                       ))}
+                     </tbody>
+                   </table>
+                </div>
+             </div>
+          </div>
+          <StatementPrintTemplate user={null} transactions={filteredProfits} isProfit={true} totalProfit={totalSystemProfit} />
+        </div>
+      );
+    }
+
+    // --- STREAMING_CHUNK:Admin Account Management ---
+    function AdminAddAdminView({ db, updateDb, showAlert }) {
+      const [formData, setFormData] = useState({ role: 'Standard Admin', idCard: '', prefix: 'นาย', name: '', nickname: '', address: '', phone: '', username: '', password: '', photo: '' });
+      const [adminId, setAdminId] = useState('');
+      const [showPass, setShowPass] = useState(false);
+
+      useEffect(() => { setAdminId(generateAdminId8()); }, []);
+
+      const handleChange = (e) => setFormData({...formData, [e.target.name]: e.target.value});
+      const handlePhotoUpload = (e) => { const file = e.target.files[0]; if(file) compressImage(file, (res) => setFormData({...formData, photo: res})); };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if(db.admins.find(a => a.username === formData.username)) { showAlert('Username นี้ถูกใช้งานแล้วในระบบ'); return; }
+        const newAdmin = { id: Date.now().toString(), adminId, ...formData, status: 'Active' };
+        updateDb('admins', [...db.admins, newAdmin]);
+        showAlert('สร้างบัญชีผู้ดูแลสำเร็จ');
+        setFormData({ role: 'Standard Admin', idCard: '', prefix: 'นาย', name: '', nickname: '', address: '', phone: '', username: '', password: '', photo: '' });
+        setAdminId(generateAdminId8());
+      };
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm animate-in fade-in max-w-4xl mx-auto no-print">
+           <h3 className="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2 border-b border-slate-100 pb-3"><i className="fa-solid fa-user-shield text-[#1e3a8a]"></i> สร้างบัญชี Admin ใหม่</h3>
+           <form onSubmit={handleSubmit} className="space-y-6">
+             <div className="flex flex-col md:flex-row gap-6 mb-6 items-start">
+               <div className="flex items-center gap-4 shrink-0">
+                 <div className="w-24 h-24 rounded-full bg-slate-50 border border-dashed border-slate-300 flex items-center justify-center overflow-hidden relative cursor-pointer text-slate-300 hover:bg-slate-100 transition-colors">
+                   {formData.photo ? <img src={formData.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-camera text-2xl"></i>}
+                   <input type="file" accept="image/*" onChange={handlePhotoUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
+                 </div>
+                 <div><span className="block font-semibold text-slate-700 text-sm">รูปโปรไฟล์</span><span className="text-xs text-slate-400">อัปโหลดรูปภาพ</span></div>
+               </div>
+               <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-5 w-full pt-1">
+                 <div>
+                   <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ระดับสิทธิ์ *</label>
+                   <select name="role" value={formData.role} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm" required><option value="Main Admin">Main Admin</option><option value="Standard Admin">Standard Admin</option></select>
+                 </div>
+                 <div>
+                   <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เลขบัตรประชาชน 13 หลัก</label>
+                   <input type="text" pattern="[0-9]{13}" name="idCard" value={formData.idCard} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" />
+                 </div>
+               </div>
+             </div>
+             <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">คำนำหน้า *</label><select name="prefix" value={formData.prefix} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm"><option value="นาย">นาย</option><option value="นาง">นาง</option><option value="นางสาว">นางสาว</option></select></div>
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อ-นามสกุล *</label><input type="text" name="name" required value={formData.name} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อเล่น *</label><input type="text" name="nickname" required value={formData.nickname} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ที่อยู่</label><input type="text" name="address" value={formData.address} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เบอร์มือถือ *</label><input type="tel" name="phone" required value={formData.phone} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+               <div className="md:col-span-2">
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รหัสพนักงาน (ระบบสร้างอัตโนมัติ)</label>
+                 <div className="flex gap-2">
+                   <input type="text" readOnly value={adminId} className="w-full p-2.5 bg-white border border-slate-200 rounded-xl font-mono text-center text-sm shadow-sm" />
+                   <button type="button" onClick={()=>setAdminId(generateAdminId8())} className="px-3 py-2 bg-slate-200 text-slate-600 rounded-xl font-medium flex items-center gap-1 hover:bg-slate-300 shrink-0 text-xs transition-colors"><i className="fa-solid fa-rotate"></i> สุ่มใหม่</button>
+                 </div>
+               </div>
+             </div>
+             <div className="bg-slate-50 p-5 rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-6 mt-4 border border-slate-200">
+               <div>
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ตั้งชื่อผู้ใช้งาน (Username) *</label>
+                 <input type="text" required name="username" value={formData.username} onChange={handleChange} className="w-full p-2.5 bg-white rounded-xl border border-slate-200 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm shadow-sm" />
+               </div>
+               <div>
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ตั้งรหัสผ่าน (Password) *</label>
+                 <div className="relative">
+                   <input type={showPass ? "text" : "password"} required name="password" value={formData.password} onChange={handleChange} className="w-full p-2.5 bg-white rounded-xl border border-slate-200 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none pr-10 text-sm shadow-sm" />
+                   <button type="button" onClick={()=>setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 px-2"><i className={`fa-solid ${showPass ? 'fa-eye-slash' : 'fa-eye'}`}></i></button>
+                 </div>
+               </div>
+             </div>
+             <div className="flex justify-end pt-4 border-t border-slate-100">
+               <button type="submit" className="px-8 py-2.5 bg-[#1e3a8a] text-white rounded-xl font-medium shadow-sm hover:bg-blue-800 flex items-center gap-2 text-sm transition-colors"><i className="fa-solid fa-check"></i> บันทึกข้อมูล</button>
+             </div>
+           </form>
+        </div>
+      );
+    }
+
+    function AdminManageAdminView({ db, updateDb, showAlert, showConfirm }) {
+      const [search, setSearch] = useState('');
+      const [editingAdmin, setEditingAdmin] = useState(null);
+      const [showPass, setShowPass] = useState(false);
+
+      const handleSearch = (e) => {
+        e.preventDefault();
+        const a = db.admins.find(adm => adm.adminId === search || adm.username === search || adm.name.includes(search));
+        if (a) {
+           if(a.username === 'admin' && a.id === '1') { showAlert('บัญชีผู้ดูแลระบบสูงสุดเริ่มต้น ไม่สามารถแก้ไขได้'); return; }
+           setEditingAdmin({...a});
+        } else showAlert('ไม่พบข้อมูล Admin ในระบบ');
+      };
+
+      const handleChange = (e) => setEditingAdmin({...editingAdmin, [e.target.name]: e.target.value});
+      const handlePhotoUpload = (e) => { const file = e.target.files[0]; if(file) compressImage(file, (res) => setEditingAdmin({...editingAdmin, photo: res})); };
+
+      const handleSave = (e) => {
+        e.preventDefault();
+        updateDb('admins', db.admins.map(a => a.id === editingAdmin.id ? editingAdmin : a));
+        showAlert('อัปเดตข้อมูลสำเร็จ'); setEditingAdmin(null); setSearch('');
+      };
+
+      const handleDelete = () => {
+        showConfirm(`ยืนยันการลบแอดมิน ${editingAdmin.name} แบบถาวร?`, () => {
+          updateDb('admins', db.admins.filter(a => a.id !== editingAdmin.id));
+          showAlert('ลบข้อมูลเรียบร้อย'); setEditingAdmin(null); setSearch('');
+        });
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in max-w-4xl mx-auto no-print">
+           <div className="flex flex-col md:flex-row md:items-center gap-4 border-b border-slate-100 pb-4">
+             <h3 className="text-lg font-bold flex items-center gap-2 text-slate-800 shrink-0"><i className="fa-solid fa-users-gear text-[#1e3a8a]"></i> จัดการบัญชี Admin</h3>
+             <form onSubmit={handleSearch} className="flex-1 max-w-sm relative md:ml-auto">
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400"><i className="fa-solid fa-magnifying-glass"></i></div>
+                  <input type="text" placeholder="ค้นหารหัสประจำตัว หรือ Username" value={search} onChange={e=>setSearch(e.target.value)} className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-300 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm transition-all shadow-sm" required />
+                </div>
+             </form>
+           </div>
+
+           {!editingAdmin ? (
+             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+               <div className="p-4 border-b border-slate-100 bg-slate-50/50">
+                 <h3 className="font-semibold text-slate-700 text-sm flex items-center gap-2"><i className="fa-solid fa-users text-slate-400"></i> รายชื่อแอดมินในระบบ</h3>
+               </div>
+               <div className="overflow-x-auto">
+                 <table className="w-full text-sm text-center whitespace-nowrap">
+                   <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                     <tr><th className="px-4 py-3 font-medium">รูปภาพ</th><th className="px-4 py-3 font-medium">ระดับสิทธิ์</th><th className="px-4 py-3 font-medium">รหัสพนักงาน</th><th className="px-4 py-3 font-medium text-left">ชื่อ-นามสกุล</th><th className="px-4 py-3 font-medium">Username</th><th className="px-4 py-3 font-medium">จัดการ</th></tr>
+                   </thead>
+                   <tbody className="divide-y divide-slate-100 text-slate-700">
+                     {db.admins.map(a => (
+                       <tr key={a.id} className="hover:bg-slate-50 transition-colors">
+                         <td className="px-4 py-3 flex justify-center">
+                           <div className="w-8 h-8 rounded-full border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center">
+                             {a.photo ? <img src={a.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user text-slate-400 text-xs"></i>}
+                           </div>
+                         </td>
+                         <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded text-[10px] font-medium ${a.role === 'Main Admin' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>{a.role}</span></td>
+                         <td className="px-4 py-3 font-mono text-xs">{a.adminId}</td>
+                         <td className="px-4 py-3 text-left font-medium">{a.prefix}{a.name}</td>
+                         <td className="px-4 py-3 text-xs">{a.username}</td>
+                         <td className="px-4 py-3">
+                           <button onClick={() => { if(a.username === 'admin' && a.id === '1') showAlert('บัญชีผู้ดูแลระบบสูงสุดเริ่มต้น ไม่สามารถแก้ไขได้'); else setEditingAdmin({...a}); }} className="bg-white border border-slate-300 text-slate-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-slate-50 hover:text-[#1e3a8a] transition-colors flex items-center gap-1.5 mx-auto shadow-sm">
+                             <i className="fa-solid fa-pen-to-square"></i> แก้ไข
+                           </button>
+                         </td>
+                       </tr>
+                     ))}
+                   </tbody>
+                 </table>
+               </div>
+             </div>
+           ) : (
+             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+               <form onSubmit={handleSave} className="space-y-6">
+                 <div className="flex flex-col md:flex-row gap-6 mb-6 items-start">
+                   <div className="flex items-center gap-4 shrink-0">
+                     <div className="w-24 h-24 rounded-full bg-slate-50 border border-dashed border-slate-300 flex items-center justify-center overflow-hidden relative cursor-pointer text-slate-300 hover:bg-slate-100 transition-colors">
+                       {editingAdmin.photo ? <img src={editingAdmin.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-camera text-2xl"></i>}
+                       <input type="file" accept="image/*" onChange={handlePhotoUpload} className="absolute inset-0 opacity-0 cursor-pointer" />
+                     </div>
+                     <div><span className="block font-semibold text-slate-700 text-sm">รูปโปรไฟล์</span><span className="text-xs text-slate-400">อัปโหลดภาพใหม่</span></div>
+                   </div>
+                   <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-5 w-full pt-1">
+                     <div>
+                       <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ระดับสิทธิ์ *</label>
+                       <select name="role" value={editingAdmin.role} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm" required><option value="Main Admin">Main Admin</option><option value="Standard Admin">Standard Admin</option></select>
+                     </div>
+                     <div>
+                       <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เลขบัตรประชาชน (ไม่อนุญาตให้แก้)</label>
+                       <input type="text" disabled value={editingAdmin.idCard || '-'} className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-400 cursor-not-allowed shadow-sm" />
+                     </div>
+                   </div>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">คำนำหน้า *</label><select name="prefix" value={editingAdmin.prefix} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm bg-white shadow-sm"><option value="นาย">นาย</option><option value="นาง">นาง</option><option value="นางสาว">นางสาว</option></select></div>
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อ-นามสกุล *</label><input type="text" name="name" required value={editingAdmin.name} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อเล่น *</label><input type="text" name="nickname" required value={editingAdmin.nickname} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-1"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ที่อยู่ (ไม่อนุญาตให้แก้)</label><input type="text" disabled value={editingAdmin.address || '-'} className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-400 cursor-not-allowed shadow-sm" /></div>
+                   <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">เบอร์มือถือ *</label><input type="tel" name="phone" required value={editingAdmin.phone} onChange={handleChange} className="w-full p-2.5 rounded-xl border border-slate-200 outline-none focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] text-sm shadow-sm" /></div>
+                   <div className="md:col-span-2"><label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">รหัสประจำตัวพนักงาน</label><input type="text" disabled value={editingAdmin.adminId} className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl font-mono text-center text-sm text-slate-400 cursor-not-allowed shadow-sm" /></div>
+                 </div>
+                 <div className="bg-slate-50 p-5 rounded-2xl grid grid-cols-1 md:grid-cols-2 gap-6 mt-4 border border-slate-200">
+                   <div>
+                     <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ชื่อผู้ใช้งาน (Username) *</label>
+                     <input type="text" required name="username" value={editingAdmin.username} onChange={handleChange} className="w-full p-2.5 bg-white rounded-xl border border-slate-200 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none text-sm shadow-sm" />
+                   </div>
+                   <div>
+                     <label className="block text-xs font-semibold text-slate-500 mb-1.5 px-1">ตั้งรหัสผ่านใหม่ (Password) *</label>
+                     <div className="relative">
+                       <input type={showPass ? "text" : "password"} required name="password" value={editingAdmin.password} onChange={handleChange} className="w-full p-2.5 bg-white rounded-xl border border-slate-200 focus:border-[#1e3a8a] focus:ring-1 focus:ring-[#1e3a8a] outline-none pr-10 text-sm shadow-sm" />
+                       <button type="button" onClick={()=>setShowPass(!showPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 px-2"><i className={`fa-solid ${showPass ? 'fa-eye-slash' : 'fa-eye'}`}></i></button>
+                     </div>
+                   </div>
+                 </div>
+
+                 <div className="flex flex-col md:flex-row justify-between items-center pt-4 border-t border-slate-100">
+                   <button type="button" onClick={handleDelete} className="px-5 py-2.5 bg-white border border-red-200 text-red-600 rounded-xl text-sm font-medium hover:bg-red-50 transition-colors flex items-center gap-2 mb-4 md:mb-0 w-full md:w-auto justify-center"><i className="fa-solid fa-trash-can"></i> ลบข้อมูล</button>
+                   <div className="flex gap-3 w-full md:w-auto">
+                     <button type="button" onClick={() => setEditingAdmin(null)} className="flex-1 md:flex-none px-6 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-sm font-medium hover:bg-slate-200 transition-colors">ยกเลิก</button>
+                     <button type="submit" className="flex-1 md:flex-none px-8 py-2.5 bg-[#1e3a8a] text-white rounded-xl text-sm font-medium shadow-sm hover:bg-blue-800 flex items-center justify-center gap-2 transition-colors"><i className="fa-solid fa-check"></i> บันทึกอัปเดต</button>
+                   </div>
+                 </div>
+               </form>
+             </div>
+           )}
+        </div>
+      );
+    }
+
+    function AdminHistoryView({ db, updateDb, showAlert }) {
+      const handleStatusChange = (id, newStatus) => {
+        if(id === '1') { showAlert('บัญชีผู้ดูแลระบบสูงสุดเริ่มต้น ไม่สามารถระงับได้'); return; }
+        const newAdmins = db.admins.map(a => a.id === id ? {...a, status: newStatus} : a);
+        updateDb('admins', newAdmins);
+      };
+
+      return (
+        <div className="space-y-6 animate-in fade-in max-w-7xl mx-auto no-print">
+           <h3 className="text-lg font-bold flex items-center gap-2 mb-4 text-slate-800 border-b border-slate-100 pb-4"><i className="fa-solid fa-clock-rotate-left text-[#1e3a8a]"></i> ประวัติข้อมูลผู้ดูแลระบบทั้งหมด</h3>
+           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+             <div className="overflow-x-auto">
+               <table className="w-full text-sm text-center whitespace-nowrap">
+                 <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider font-semibold border-b border-slate-200">
+                   <tr>
+                     <th className="px-4 py-3 font-medium">รูปภาพ</th><th className="px-4 py-3 font-medium">สิทธิ์</th><th className="px-4 py-3 font-medium">รหัส Admin</th><th className="px-4 py-3 font-medium">บัตรประชาชน</th><th className="px-4 py-3 font-medium text-left">ชื่อ-นามสกุล</th><th className="px-4 py-3 font-medium">มือถือ</th><th className="px-4 py-3 font-medium">ที่อยู่</th><th className="px-4 py-3 font-medium">สถานะบัญชี</th>
+                   </tr>
+                 </thead>
+                 <tbody className="divide-y divide-slate-100 text-slate-700">
+                   {db.admins.map(a => (
+                     <tr key={a.id} className="hover:bg-slate-50 transition-colors">
+                       <td className="px-4 py-3 flex justify-center">
+                         <div className="w-8 h-8 rounded-full border border-slate-200 overflow-hidden bg-slate-100 flex items-center justify-center">
+                           {a.photo ? <img src={a.photo} className="w-full h-full object-cover"/> : <i className="fa-solid fa-user text-slate-400 text-xs"></i>}
+                         </div>
+                       </td>
+                       <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded text-[10px] font-medium ${a.role === 'Main Admin' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-600'}`}>{a.role}</span></td>
+                       <td className="px-4 py-3 font-mono text-xs">{a.adminId}</td>
+                       <td className="px-4 py-3 font-mono text-xs">{a.idCard || '-'}</td>
+                       <td className="px-4 py-3 text-left font-medium">{a.prefix}{a.name} <span className="text-xs text-slate-400 font-normal">({a.nickname})</span></td>
+                       <td className="px-4 py-3 text-xs">{a.phone}</td>
+                       <td className="px-4 py-3 text-xs truncate max-w-[150px]">{a.address || '-'}</td>
+                       <td className="px-4 py-3">
+                         <select value={a.status} onChange={(e)=>handleStatusChange(a.id, e.target.value)}
+                           className={`py-1 pl-2 pr-6 rounded text-xs font-semibold outline-none border focus:ring-1 appearance-none cursor-pointer ${a.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200 focus:border-emerald-500 focus:ring-emerald-500' : 'bg-rose-50 text-rose-700 border-rose-200 focus:border-rose-500 focus:ring-rose-500'}`}>
+                           <option value="Active">ปกติ</option><option value="Deleted">ระงับการใช้งาน</option>
+                         </select>
+                       </td>
+                     </tr>
+                   ))}
+                 </tbody>
+               </table>
+             </div>
+           </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
